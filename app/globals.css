@@ -1,0 +1,48 @@
+:root{--ink:#211c1b;--ivory:#fbf8f2;--sand:#f1e9db;--crimson:#810c26;--wine:#2b040d;--gold:#d2a449;--line:#d8cbb4}
+*{box-sizing:border-box;margin:0;padding:0}html{scroll-behavior:smooth}
+body{background:var(--ivory);color:var(--ink);font:400 14px/1.75 Manrope,sans-serif}
+a{color:inherit;text-decoration:none}:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+h1,h2,h3{font-family:'Playfair Display',serif;font-weight:600;line-height:1}
+h1,h2{font-size:clamp(44px,6vw,86px);letter-spacing:-.03em}em{color:var(--crimson)}
+.dark em{color:var(--gold)}.dark{color:#fff}
+.eyebrow,.mono,label{font:400 11px 'DM Mono',monospace;letter-spacing:.1em;text-transform:uppercase}
+.eyebrow{margin-bottom:22px}
+.nav{position:absolute;z-index:5;width:100%;height:96px;padding:0 6vw;display:flex;align-items:center;justify-content:space-between;color:#fefefe;border-bottom:1px solid #fefefe33;font-size:12px}
+.nav img{display:block;background:#fff;border-radius:4px}.nav nav{display:flex;gap:30px}.cta{border-bottom:1px solid var(--gold);padding-bottom:4px}
+.intro{min-height:100svh;padding:25vh 7vw 90px;position:relative;background:radial-gradient(circle at 75% 65%,#be8f3335,transparent 25%),linear-gradient(125deg,var(--wine),#4a0716)}
+.lead{max-width:370px;margin:28px 0;color:#eadfd8;font-size:15px}
+.button{display:inline-block;background:var(--crimson);border:1px solid var(--gold);color:#fff;padding:13px 22px;font:700 12px Manrope;cursor:pointer}
+.journey{height:600vh;background:var(--wine)}.stage{height:100svh;position:sticky;top:0;overflow:hidden}
+.stage canvas{position:absolute;width:100%;height:100%}
+.shade{position:absolute;inset:0;background:linear-gradient(90deg,#14020799,#14020733 60%,transparent)}
+.story{position:absolute;left:7vw;top:50%;width:min(500px,86vw);transform:translateY(-50%);opacity:0;visibility:hidden;translate:0 25px;transition:.45s}
+.story.on{opacity:1;visibility:visible;translate:0}.story.right{left:auto;right:7vw}.story h2{font-size:clamp(40px,5vw,72px);text-shadow:0 2px 20px #0008}.story p:last-of-type{margin:24px 0;max-width:370px}
+.count{position:absolute;right:7vw;top:30px}.bar{position:absolute;bottom:32px;left:7vw;right:7vw;height:1px;background:#fff5}.bar i{display:block;height:3px;width:0;background:var(--gold)}
+.section{padding:110px 7vw}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:48px 24px;margin-top:64px;padding-top:40px;border-top:1px solid var(--line)}
+.photo{aspect-ratio:4/3;background:var(--sand) center/cover;margin-bottom:18px}
+.grid h3{font-size:25px;margin:6px 0 10px}.grid .mono{color:var(--crimson)}.grid a{display:inline-block;margin-top:12px;font-weight:700}
+.contact{background:var(--sand);display:grid;grid-template-columns:1fr 1fr;gap:10vw}
+form{display:grid;gap:20px}input,select,textarea{display:block;width:100%;margin-top:6px;padding:9px 0;background:none;border:0;border-bottom:1px solid #a8998a;font:14px Manrope;color:var(--ink)}
+footer{background:var(--wine);color:#fff;padding:40px 7vw;display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
+@media(max-width:1000px){.grid{grid-template-columns:repeat(2,1fr)}.contact{grid-template-columns:1fr}}
+@media(max-width:600px){.grid{grid-template-columns:1fr}.nav nav{gap:14px}.nav .cta{display:none}.story,.story.right{left:7vw;right:auto;top:auto;bottom:60px;transform:none}.shade{background:linear-gradient(0deg,#140207dd,transparent 65%)}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.journey{height:auto}.stage{position:static;height:auto;padding:60px 7vw}.stage canvas,.shade,.bar,.count{display:none}.story,.story.right{position:static;transform:none;opacity:1;visibility:visible;translate:0;margin-bottom:48px}}
+
+
+/* Light header and top section */
+.intro{background:#fefefe;color:var(--ink)}
+.intro em{color:var(--crimson)}
+.intro .lead{color:var(--ink)}
+.nav{color:var(--ink);border-bottom-color:var(--line)}
+
+/* Premium light header and top section */
+.intro{background:linear-gradient(170deg,#fefefe 0%,#fefefe 25%,#f9f6ef 65%,#f2ece0 100%);color:var(--ink);overflow:hidden}
+.intro em{color:var(--crimson)}
+.intro .eyebrow{color:#8a661f}
+.intro .lead{color:#5b514d}
+.intro .button{box-shadow:0 14px 30px -14px #810c2699}
+.nav{color:var(--ink);border-bottom-color:#be8f3340}
+
+/* Faint gold rings, echoing the compass in your logo */
+.intro::after{content:"";position:absolute;right:-8vw;top:24%;width:44vw;aspect-ratio:1;border-radius:50%;border:1px solid #be8f3366;box-shadow:0 0 0 22px #fefefe00,0 0 0 23px #be8f3333;pointer-events:none}
+@media(max-width:1000px){.intro::after{display:none}}

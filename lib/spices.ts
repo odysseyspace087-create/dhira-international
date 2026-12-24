@@ -1,0 +1,40 @@
+// Confirm this list: remove anything DHIRA does not export.
+const imageExtensions: Record<string, string> = {
+  "Red Chilli": "png",
+  "Green Cardamom": "png",
+  "Black Cardamom": "png",
+  Cumin: "png",
+  Coriander: "png",
+  Fenugreek: "png",
+  "Mustard Seed": "png",
+  Cloves: "png",
+  Cinnamon: "png",
+  Nutmeg: "png",
+  Mace: "png",
+  "Dry Ginger": "png",
+  Ajwain: "png",
+};
+
+export const spices = [
+  ["Turmeric", "Whole and ground", "Warm golden colour with an earthy, slightly bitter flavour."],
+  ["Red Chilli", "Whole and ground", "Brings heat and colour to sauces, pickles and blends."],
+  ["Black Pepper", "Whole and ground", "Dried peppercorns with a sharp, woody heat."],
+  ["Green Cardamom", "Whole pods", "Sweet, cool aroma for desserts, tea and savoury dishes."],
+  ["Black Cardamom", "Whole pods", "Large pods with a deep, smoky character."],
+  ["Cumin", "Seed and ground", "Nutty and warm, a base of many spice blends."],
+  ["Coriander", "Seed and ground", "Mild citrus notes with a gentle sweetness."],
+  ["Fennel", "Seed", "Sweet, anise-like seed for cooking and mouth fresheners."],
+  ["Fenugreek", "Seed", "Bitter-sweet seed with a maple-like aroma."],
+  ["Mustard Seed", "Seed", "Pungent seed used in tempering and pickling."],
+  ["Cloves", "Whole", "Intensely aromatic dried flower buds."],
+  ["Cinnamon", "Sticks and ground", "Sweet, warm bark for baking and blends."],
+  ["Nutmeg", "Whole and ground", "Rich, sweet kernel best grated fresh."],
+  ["Mace", "Blades", "The delicate lacy covering of the nutmeg seed."],
+  ["Dry Ginger", "Whole and ground", "Concentrated heat for foods and beverages."],
+  ["Ajwain", "Seed", "Small seed with a strong, thyme-like flavour."],
+].map(([name, form, text]) => ({
+  name,
+  form,
+  text,
+  image: `/spices/${name.toLowerCase().replaceAll(" ", "-")}.${imageExtensions[name] ?? "jpg"}`,
+}));
