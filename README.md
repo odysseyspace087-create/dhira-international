@@ -29,7 +29,12 @@ Each chapter in `index.html` has a `data-start` in seconds for its text and a `d
 - Confirm the six sample products, their forms, brand presentation and imagery with Dhira. The spice and harvest visuals are illustrative AI-generated assets. The custom 3D carton, crane, ship, containers and routes to Dubai and Bangladesh illustrate an export journey. Confirm the client's actual packing and transport arrangements before using the animation as a factual description of operations. No vessel ownership, ports or shipping lanes have been verified.
 - Edit `js/content.js` to update the catalogue, market labels, coordinates, phone, email and enquiry service. The actual enquiry form is local by default. The user can preview and copy a formatted enquiry. It never claims that a message has been delivered without a successful service response.
 - For live enquiries, provide an HTTPS endpoint accepting a JSON POST with name, company, email, destination, product, quantity, unit and message. Return a 2xx response only after the enquiry is accepted. Validate fields on the server, add anti-spam measures and keep service secrets out of the frontend. Verify delivery and approve any required privacy notices before publishing.
-- Publish `index.html`, `styles.css`, `script.js`, `script.js.LEGAL.txt`, `assets/dhira-logo.jpeg` and the contents of `assets/web/` on a static HTTPS host with MP4 byte-range support. The server should respond to a range request with HTTP 206 and `Content-Type: video/mp4`. No hosting or form service is provisioned.
+
+## Deploying to Vercel
+
+Push to `main` to deploy the site. The root `vercel.json` overrides the previous Next.js preset and runs `node build.mjs --web`. Only the public files in `dist/` are published. To reproduce this build locally, run `npm ci` followed by `node build.mjs --web`.
+
+Check that both `assets/web/journey-wide.mp4` and `assets/web/journey-portrait.mp4` respond to byte-range requests with HTTP 206 and `Content-Type: video/mp4`. The enquiry form remains in preview mode until a delivery service is configured.
 
 ## Development
 
