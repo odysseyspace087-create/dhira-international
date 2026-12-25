@@ -1,3 +1,7 @@
-node_modules
-.next
-.env*
+node_modules/
+.qa/
+tests/screens/
+*.log
+.DS_Store
+*.zip
+Dhira-International.html
