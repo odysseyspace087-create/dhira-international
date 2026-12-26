@@ -68,6 +68,27 @@ async function fragmentCache(stream){
   }catch{}
 }
 
+// A decoded frame and an animation tick can both precede the browser's
+// actual paint. Give the opening video priority over the large background
+// transfer. Hidden posters, older browsers and early input can suppress the
+// paint notification, so never hold the network for more than 180 ms.
+function openingPaint(video){
+  if(!window.PerformanceObserver?.supportedEntryTypes?.includes('largest-contentful-paint'))
+    return new Promise(requestAnimationFrame)
+  return new Promise(resolve=>{
+    const observer=new PerformanceObserver(list=>{
+      if(list.getEntries().some(entry=>entry.element===video))finish()
+    })
+    const timer=setTimeout(finish,180)
+    function finish(){
+      clearTimeout(timer)
+      observer.disconnect()
+      resolve()
+    }
+    observer.observe({type:'largest-contentful-paint',buffered:true})
+  })
+}
+
 export function startStream(video,stream,duration,onBuffer,onFailure,loader){
   if(!stream||!window.MediaSource||!window.ReadableStream)return
   const type='video/mp4; codecs="'+stream.codec+'"'
@@ -144,9 +165,7 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
       // Let a fresh desktop finish painting the warmed frame before a
       // multi-megabyte fetch competes for resources. Touch devices start
       // immediately so the longer swipe buffer can fill while decoding.
-      if(paintFirst&&position()===0){
-        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
-      }
+      if(paintFirst&&position()===0)await openingPaint(video)
     }
     cache=await storage
     if(transfer.signal.aborted)return
@@ -168,17 +187,20 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
       if(!signal.aborted&&loader.active)loader.progress(Math.min(.99,fraction))
     }
     try{
-      for await(const part of readParts(body,sizes.slice(first),transfer.signal,'low',{progress,idleMs:paintFirst?1200:3500})){
+      // Separate the public continuation from the connection that carried
+      // HTML and supporting assets. Compact preloads keep their original mode.
+      const credentials=start?'omit':'same-origin'
+      for await(const part of readParts(body,sizes.slice(first),transfer.signal,'low',{progress,credentials,idleMs:start?1500:3500})){
         save(loaded,part)
         yield part
       }
     }catch(error){
-      // On touch devices a burst of parallel downloads can exhaust the
-      // connection before the next keyframe. Resume one contiguous range
-      // first. Invalid ranges and further stalls fall back to fragments.
-      if(transfer.signal.aborted||paintFirst||!loaded)throw error
+      // Resume on the other connection before starting parallel requests.
+      // Invalid ranges and further stalls fall back to individual files.
+      if(transfer.signal.aborted||!loaded)throw error
       const from=sizes.slice(first,loaded).reduce((n,size)=>n+size,0)
-      for await(const part of readParts(body,sizes.slice(loaded),transfer.signal,'high',{from,credentials:'omit'})){
+      const credentials=start?'same-origin':'omit'
+      for await(const part of readParts(body,sizes.slice(loaded),transfer.signal,'high',{from,credentials,idleMs:start?1500:3500})){
         save(loaded,part)
         yield part
       }

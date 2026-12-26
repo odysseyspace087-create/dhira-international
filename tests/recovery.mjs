@@ -29,6 +29,8 @@ async function check(mode){
   })
   async function intercept(req,res){
     if(req.url.includes('journey-wide-stream-')){
+      // Exercise fragment fallback on a CDN that ignores a range header.
+      if(req.headers.range)return res.writeHead(200,{'Cache-Control':'no-store'}).end(prefix)
       if(mode==='opening'){
         // Reproduce an interrupted connection with 3.6 s buffered.
         res.once('close',()=>closed=true)
