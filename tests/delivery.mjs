@@ -39,8 +39,8 @@ try{
     assert.ok(header.includes('moov'),path+' should have a front-loaded index')
   }
   const segments=new Set(source.match(/static\/journey-[\w-]+\.m4s/g))
-  assert.equal(segments.size,40,'Expected two wide renditions of 20 fragments each')
-  for(const variant of ['wide','wide-540']){
+  assert.equal(segments.size,80,'Expected four renditions of 20 fragments each')
+  for(const variant of ['wide','wide-540','portrait','portrait-540']){
     const parts=Array.from({length:20},(_,i)=>{
       const path=[...segments].find(name=>name.startsWith('static/journey-'+variant+'-'+i+'-'))
       assert.ok(path,'Missing '+variant+' segment '+i)
@@ -55,5 +55,5 @@ try{
     assert.equal(data.toString('ascii',4,8),'ftyp')
     assert.ok(init>0&&fragment>init&&data.indexOf('mdat')>fragment,parts[0]+' initialization and fragment')
   }
-  console.log('Compression, caching, four MP4 ranges and both wide fragment sets passed at',base)
+  console.log('Compression, caching, four MP4 ranges and all four fragment sets passed at',base)
 }finally{local?.close()}

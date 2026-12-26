@@ -14,10 +14,10 @@ export function openingBuffer(segmented){
     if(ahead>0&&!first)first={ahead,now}
     if(first&&ahead>first.ahead&&now-first.now>=250)
       rate=1000*(ahead-first.ahead)/(now-first.now)
-    if(rate===undefined)return ahead>=1.2?1.2:4.2
-    // A quick swipe travels about four film seconds. Reserve more of that
-    // distance up front when the connection can barely replenish the film.
-    return Math.max(1.2,Math.min(4.2,7.2-2.7*rate))
+    if(rate===undefined)return ahead>=1.2?1.2:6
+    // Inertia can carry one swipe past six seconds. Reserve five segments
+    // at real-time throughput and one when the link supplies over 2x.
+    return Math.max(1.2,Math.min(6,10.2-4.2*rate))
   }
 }
 

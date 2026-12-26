@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 // Exercise native MP4 on the preview server and the segmented web build in dist.
 const url=process.env.TEST_URL||'http://127.0.0.1:4173/'
 const movie=/\/journey-[\w-]+\.(?:mp4|m4s)$/
-const segment=/\/journey-wide(-540)?-(\d+)-[\w]+\.m4s$/
+const segment=/\/journey-((?:wide|portrait)(?:-540)?)-(\d+)-[\w]+\.m4s$/
+const portraitMovie=/\/journey-portrait[\w-]*\.(?:mp4|m4s)$/
 const browser=await chromium.launch({channel:process.env.TEST_CHANNEL||'chrome'})
 const errors=[]
 async function open(options){
@@ -38,6 +39,8 @@ try{
   const web=await page.locator('script[src*="static/script-"]').count()>0
   if(web){
     assert.match(movies[0],segment)
+    assert.match(movies[0],/journey-wide-/)
+    assert.match(await page.locator('video').evaluate(v=>v.currentSrc),/^blob:/)
     // Let speculative loading settle while the visitor is reading the opening.
     await page.waitForLoadState('networkidle')
     assert.ok(movies.length<=6,'Idle prefetch should stay within 7.2s of film')
@@ -63,7 +66,7 @@ try{
   await page.waitForFunction(()=>window.presentedTime>23.9)
   if(web){
     const parts=movies.map(src=>src.match(segment))
-    assert.ok(parts.every(Boolean),'Healthy wide playback should only request fragments')
+    assert.ok(parts.every(Boolean),'Healthy segmented playback should only request fragments')
     assert.equal(new Set(parts.map(match=>match[1])).size,1)
     assert.equal(Number(parts[0][2]),0)
     assert.ok(parts.some(match=>Number(match[2])===19))
@@ -95,11 +98,12 @@ try{
     URL.revokeObjectURL=url=>{window.revoked.push(url);revoke.call(URL,url)}
   })
   const portrait=Promise.withResolvers()
-  await rotate.route('**/journey-portrait*.mp4',async route=>{
+  await rotate.route(portraitMovie,async route=>{
     await portrait.promise
     await route.continue()
   },{times:1})
-  await Promise.all([rotate.waitForRequest(movie),rotate.goto(url,{waitUntil:'domcontentloaded'})])
+  await Promise.all([rotate.waitForRequest(portraitMovie),rotate.goto(url,{waitUntil:'domcontentloaded'})])
+  const pendingURL=await rotate.locator('video').evaluate(v=>v.src)
   await rotate.setViewportSize({width:1024,height:768})
   try{await rotate.locator('#film-loader').waitFor({state:'detached'})}
   finally{portrait.resolve()}
@@ -108,18 +112,22 @@ try{
     // A second rotation must retire the segmented player and its object URL.
     const objectURL=await rotate.locator('video').evaluate(v=>v.currentSrc)
     assert.match(objectURL,/^blob:/)
+    assert.match(pendingURL,/^blob:/)
+    assert(await rotate.evaluate(src=>window.revoked.includes(src),pendingURL))
     await rotate.setViewportSize({width:390,height:844})
     await rotate.waitForFunction(()=>{
       const v=document.querySelector('video')
-      return v.currentSrc.includes('journey-portrait')&&v.videoWidth===720&&v.readyState>=2
+      return v.currentSrc.startsWith('blob:')&&v.videoWidth===720&&v.readyState>=2
     })
+    const portraitURL=await rotate.locator('video').evaluate(v=>v.currentSrc)
     assert(await rotate.evaluate(src=>window.revoked.includes(src),objectURL))
     await rotate.emulateMedia({reducedMotion:'reduce'})
     await rotate.waitForFunction(()=>!document.querySelector('video').hasAttribute('src'))
+    assert(await rotate.evaluate(src=>window.revoked.includes(src),portraitURL))
   }
   await rotate.close()
 
-  // Exercise native range loading with the network slower than a full download.
+  // A slow connection should buffer the opening while deferring later scenes.
   const mobile=await open({viewport:{width:390,height:844},isMobile:true,hasTouch:true})
   await mobile.addInitScript(()=>Object.defineProperty(navigator,'hardwareConcurrency',{value:2}))
   const session=await mobile.context().newCDPSession(mobile)
@@ -131,12 +139,31 @@ try{
   const state=await (await mobile.waitForFunction(()=>{
     if(document.documentElement.classList.contains('film-loading'))return false
     const v=document.querySelector('video')
-    return [v.videoWidth,v.videoHeight,v.buffered.length?v.buffered.end(0):0,v.duration]
+    return [v.videoWidth,v.videoHeight,v.buffered.length?v.buffered.end(0):0,v.duration,v.currentSrc]
   })).jsonValue()
   assert.deepEqual(state.slice(0,2),[540,960])
-  assert.ok(state[2]>=3&&state[2]<state[3],'Slow mobile should buffer at least 3s and unlock before full download: '+state)
-  assert.equal(sources.size,1)
-  assert.match([...sources][0],/journey-portrait-540.*\.mp4$/)
+  if(web){
+    assert.match(state[4],/^blob:/)
+    // TimeRanges can round a segment boundary by a fraction of a frame.
+    assert.ok(state[2]>=4.8-.01&&state[2]<=7.2+.01,'Expected 4.8–7.2s buffered at unlock: '+state[2])
+    assert.ok(sources.size>=4&&sources.size<=6)
+    for(const src of sources)assert.equal(src.match(segment)?.[1],'portrait-540')
+    // The device should keep the same quality when switching to landscape.
+    await session.send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1})
+    await mobile.waitForLoadState('networkidle')
+    sources.clear()
+    await mobile.setViewportSize({width:844,height:390})
+    await mobile.waitForFunction(()=>{
+      const v=document.querySelector('video')
+      return v.currentSrc.startsWith('blob:')&&v.videoWidth===960&&v.videoHeight===540&&v.readyState>=2
+    })
+    assert.ok(sources.size>0)
+    for(const src of sources)assert.equal(src.match(segment)?.[1],'wide-540')
+  }else{
+    assert.ok(state[2]>=3&&state[2]<state[3],'Native mobile should buffer at least 3s and unlock before full download: '+state)
+    assert.equal(sources.size,1)
+    assert.match([...sources][0],/journey-portrait-540.*\.mp4$/)
+  }
   await mobile.close()
 
   const direct=await open()

@@ -35,7 +35,7 @@ for(const variant of variants){
     const name=target+suffix
     const mp4=await readFile('film/output/Dhira-Scroll-'+variant+suffix+'.mp4')
     await publish(name+'.mp4',mp4)
-    if(web&&variant==='Wide'){
+    if(web){
       const {segmentFilm}=await import('./film/segments.mjs')
       const {codec,seconds,segments}=segmentFilm(mp4)
       const files=await Promise.all(segments.map(async(data,i)=>{
