@@ -19,8 +19,16 @@ if(document.documentElement.classList.contains('film-loading')&&window.MediaSour
     }
   }catch{} // Storage may be disabled.
   window.dhiraCompact=compact
-  const {codec,href}=__OPENINGS__[variant+(compact?'-540':'')]
+  const {codec,href,poster}=__OPENINGS__[variant+(compact?'-540':'')]
   if(MediaSource.isTypeSupported('video/mp4; codecs="'+codec+'"')){
+    if(poster){
+      const image=document.createElement('link')
+      image.rel='preload'
+      image.as='image'
+      image.fetchPriority='high'
+      image.href=poster
+      document.head.append(image)
+    }
     const link=document.createElement('link')
     link.rel='preload'
     link.as='fetch'
@@ -28,7 +36,7 @@ if(document.documentElement.classList.contains('film-loading')&&window.MediaSour
     // Discover the stream early, but let the logo, styles and player arrive first.
     link.fetchPriority=compact?'low':'high'
     link.href=href
-    window.dhiraOpening={href,key,returning,start:performance.now()}
+    window.dhiraOpening={href,key,returning,poster,start:performance.now()}
     document.head.append(link)
   }
 }

@@ -393,9 +393,10 @@ function configure(){
     seekStart=meanSeek=0
     slowDecoder=false
     currentVariant=variant
-    // During the intro the warm decoded frame replaces the network poster.
-    // Keep the poster for still mode, deep links, and changes of orientation.
-    if(still||(!loader.active&&!deferFilm))video.poster=window.embeddedFilm?.[variant]||media('journey-'+variant+'.webp')
+    // On full-size streams, paint the same opening still while the decoder
+    // warms up. Compact streams keep all available bandwidth for the film.
+    if(still||(!deferFilm&&(!loader.active||window.dhiraOpening?.poster)))
+      video.poster=window.embeddedFilm?.[variant]||media('journey-'+variant+'.webp')
     if(video.hasAttribute('src'))unloadFilm()
   }
   if(still){

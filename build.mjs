@@ -82,8 +82,8 @@ if (web) {
     .filter(name=>name.startsWith('journey-')&&!name.endsWith('.m4s')||products.includes(basename(name,'.webp')))
     .map(name=>[name,urls[name]]))
   manifest.streams=streams
-  const openings=Object.fromEntries(Object.entries(streams).map(([name,{codec,urls,start,body}])=>[
-    name.slice('journey-'.length,-4),{codec,href:start?urls[0]:body}
+    const openings=Object.fromEntries(Object.entries(streams).map(([name,{codec,urls:files,start,body}])=>[
+      name.slice('journey-'.length,-4),{codec,href:start?files[0]:body,poster:start?urls[name.replace('.mp4','.webp')]:undefined}
   ]))
   const head=await build({...shared,entryPoints:['js/preload.js'],format:'iife',write:false,legalComments:'inline',
     define:{__OPENINGS__:JSON.stringify(openings)}})

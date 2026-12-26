@@ -13,9 +13,10 @@ export function openingBuffer(stream,compact){
   // the first bytes already in memory make a slow link look much faster.
   const hint=window.dhiraOpening
   const start=stream&&hint?.href===(stream.start?stream.urls[0]:stream.body)?hint.start:performance.now()
-  // A fast cached prefix says little about the network. On quick returns
-  // reserve a full swipe before unlocking, even for a partial cache hit.
-  const minimum=stream?.start?(hint?.returning?6:2.4):1.2
+  // A fast cached prefix says little about the network. Reserve enough for
+  // a wheel gesture on desktop and a longer inertial swipe on touch screens.
+  const reserve=matchMedia('(pointer: fine)').matches?3.59:6
+  const minimum=stream?.start?(hint?.returning?reserve:2.4):1.2
   let first=stream?{ahead:0,now:start}:null,rate
   return (ahead,now)=>{
     if(ahead>0&&!first)first={ahead,now}

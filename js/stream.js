@@ -71,11 +71,6 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
   const count=sizes.length
   const transfer=new AbortController()
   const storage=start&&fragmentCache(stream)
-  // A paused or off-screen video may never send a frame callback.
-  let firstFrame
-  const presented=start&&loader.active&&video.requestVideoFrameCallback&&new Promise(resolve=>{
-    firstFrame=video.requestVideoFrameCallback(resolve)
-  })
   const position=()=>Math.min(count-1,Math.floor(video.currentTime/seconds))
   let buffer,opening,cache,busy=false,loaded=0
   const jobs=new Map()
@@ -133,11 +128,8 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
   async function* readFilm(){
     if(start){
       yield* readParts(urls[0],[sizes[0]],transfer.signal,'high')
-      // Give the decoded intro a paint before starting the large transfer.
-      if(presented&&position()===0){
-        await Promise.race([presented,new Promise(resolve=>setTimeout(resolve,200))])
-        await new Promise(requestAnimationFrame)
-      }
+      // The opening poster can paint independently of the decoder. Start
+      // the continuation as soon as the intro is appended.
       cache=await storage
       if(transfer.signal.aborted)return
       for(let i=1;cache&&i<count;i++){
@@ -162,7 +154,6 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
     }
   }
   function stopTransfer(){
-    if(firstFrame!==undefined)video.cancelVideoFrameCallback(firstFrame)
     transfer.abort()
     opening?.return()
     opening=undefined
@@ -203,19 +194,18 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
     if(!transfer.signal.aborted){
       if(loaded&&first>=loaded+3)stopTransfer()
       else{
-        if(busy||start&&loaded===1&&video.readyState<2&&loader.active&&first===0)return
+        if(busy)return
         return nextFragment()
       }
     }
     if(busy)return
     // Resume the whole remaining transfer even when we still have several
     // seconds in reserve. Waiting for a near-empty buffer costs retry time.
-    const end=count
     for(const i of jobs.keys()){
-      if(i>=end||i<first-1)retire(i)
+      if(i<first-1)retire(i)
     }
     let ready,complete=true
-    for(let i=first;i<end;i++){
+    for(let i=first;i<count;i++){
       if(cached(i))continue
       complete=false
       let job=jobs.get(i)
@@ -231,7 +221,7 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
       const {data}=jobs.get(ready)
       retire(ready)
       try{buffer.appendBuffer(data)}catch{onFailure()}
-    }else if(complete&&end===count&&source.readyState==='open')source.endOfStream()
+    }else if(complete&&source.readyState==='open')source.endOfStream()
   }
   source.addEventListener('sourceopen',()=>{
     try{
