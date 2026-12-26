@@ -16,9 +16,11 @@ const partial=Buffer.concat(await Promise.all(Array.from({length:9},(_,i)=>
 
 async function check(mode){
   const page=await browser.newPage({viewport:{width:1366,height:768}})
+  await page.context().addCookies([{url,name:'test-session',value:'present'}])
   page.setDefaultTimeout(16000)
   const errors=[],stationary=Promise.withResolvers()
   let attempts=0,closed=false
+  const cookies=[]
   page.on('pageerror',e=>errors.push(e.message))
   page.on('request',r=>{
     if(/\/journey-.*\.mp4(?:\?|$)/.test(r.url()))errors.push('Unexpected native fallback '+r.url())
@@ -32,6 +34,7 @@ async function check(mode){
     }
     if(segment.test(req.url)){
       const attempt=++attempts
+      cookies.push(!!req.headers.cookie)
       // Fail after the last seek. Recovery must not depend on another scroll.
       await stationary.promise
       if((mode==='errors'&&attempt<=2)||(mode==='rotate'&&attempt===1)){
@@ -88,6 +91,7 @@ async function check(mode){
     }
     if(mode!=='errors')assert.ok(closed,'The stalled request should be cancelled')
     assert.ok(attempts>=2&&attempts<=8,'Unexpected segment retries: '+attempts)
+    assert.deepEqual(cookies.slice(0,2),[false,true],'First retry should omit credentials, then support protected previews')
     assert.deepEqual(errors,[])
     console.log(mode+' recovery passed with '+attempts+' requests to fragment 10')
   }finally{

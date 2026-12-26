@@ -1,6 +1,6 @@
 // Reset the deadline on progress, including the response body. An active
 // download on a slow link may legitimately take much longer than one timeout.
-async function* readParts(url,sizes,signal,priority,progress){
+async function* readParts(url,sizes,signal,priority,progress,credentials='same-origin'){
   const request=new AbortController()
   const cancel=()=>request.abort()
   signal.addEventListener('abort',cancel,{once:true})
@@ -13,7 +13,7 @@ async function* readParts(url,sizes,signal,priority,progress){
     watch()
     // Let an in-flight opening finish populating the HTTP cache across
     // a quick navigation. Rotation and explicit skip still cancel it.
-    const response=await fetch(url,{signal:request.signal,priority,keepalive:!!progress})
+    const response=await fetch(url,{signal:request.signal,priority,credentials,keepalive:!!progress})
     if(!response.ok)throw Error('Film request failed: '+response.status)
     reader=response.body.getReader()
     const total=sizes.reduce((sum,size)=>sum+size,0)
@@ -71,6 +71,7 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
   const count=sizes.length
   const transfer=new AbortController()
   const storage=start&&fragmentCache(stream)
+  const paintFirst=start&&loader.active&&!window.dhiraOpening?.returning&&matchMedia('(pointer: fine)').matches
   const position=()=>Math.min(count-1,Math.floor(video.currentTime/seconds))
   let buffer,opening,cache,busy=false,loaded=0
   const jobs=new Map()
@@ -96,7 +97,11 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
       const priority=i<=position()+1?'high':'low'
       job.data=await saved(i)
       if(!job.data&&!job.request.signal.aborted){
-        for await(const data of readParts(urls[i],[sizes[i]],job.request.signal,priority)){
+        // Public fragments need no cookies. Chrome can use a different
+        // connection pool if the original HTTP/2 session stopped responding.
+        // A protected preview may need the normal same-origin credentials.
+        const credentials=job.failures%2?'same-origin':'omit'
+        for await(const data of readParts(urls[i],[sizes[i]],job.request.signal,priority,null,credentials)){
           job.data=data
           save(i,data)
         }
@@ -128,8 +133,12 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
   async function* readFilm(){
     if(start){
       yield* readParts(urls[0],[sizes[0]],transfer.signal,'high')
-      // The opening poster can paint independently of the decoder. Start
-      // the continuation as soon as the intro is appended.
+      // Let a fresh desktop finish painting the warmed frame before a
+      // multi-megabyte fetch competes for resources. Touch devices start
+      // immediately so the longer swipe buffer can fill while decoding.
+      if(paintFirst&&position()===0){
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+      }
       cache=await storage
       if(transfer.signal.aborted)return
       for(let i=1;cache&&i<count;i++){
@@ -194,7 +203,7 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
     if(!transfer.signal.aborted){
       if(loaded&&first>=loaded+3)stopTransfer()
       else{
-        if(busy)return
+        if(busy||paintFirst&&loaded===1&&first===0&&(video.readyState<2||video.seeking))return
         return nextFragment()
       }
     }
