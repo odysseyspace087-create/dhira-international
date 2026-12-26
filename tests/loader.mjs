@@ -43,7 +43,7 @@ try{
     assert.match(await page.locator('video').evaluate(v=>v.currentSrc),/^blob:/)
     // Let speculative loading settle while the visitor is reading the opening.
     await page.waitForLoadState('networkidle')
-    assert.ok(movies.length<=6,'Idle prefetch should stay within 7.2s of film')
+    assert.equal(movies.length,1,'Idle prefetch should use one opening request')
     assert.ok(movies.every(src=>Number(src.match(segment)?.[2])<6))
   }
 
@@ -146,7 +146,7 @@ try{
     assert.match(state[4],/^blob:/)
     // TimeRanges can round a segment boundary by a fraction of a frame.
     assert.ok(state[2]>=4.8-.01&&state[2]<=7.2+.01,'Expected 4.8–7.2s buffered at unlock: '+state[2])
-    assert.ok(sources.size>=4&&sources.size<=6)
+    assert.equal(sources.size,1)
     for(const src of sources)assert.equal(src.match(segment)?.[1],'portrait-540')
     // The device should keep the same quality when switching to landscape.
     await session.send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1})

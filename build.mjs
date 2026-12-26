@@ -38,12 +38,16 @@ for(const variant of variants){
     if(web){
       const {segmentFilm}=await import('./film/segments.mjs')
       const {codec,seconds,segments}=segmentFilm(mp4)
-      const files=await Promise.all(segments.map(async(data,i)=>{
-        const part=name+'-'+i+'.m4s'
+      // Deliver the opening as one response. Keep the frame-aligned
+      // boundaries so decoding can begin while the response is in flight.
+      const opening=segments.splice(0,6)
+      const sizes=opening.map(part=>part.length)
+      const files=await Promise.all([Buffer.concat(opening),...segments].map(async(data,i)=>{
+        const part=name+'-'+(i?i+sizes.length-1:0)+'.m4s'
         await publish(part,data)
         return urls[part]
       }))
-      streams[name+'.mp4']={codec,seconds,urls:files}
+      streams[name+'.mp4']={codec,seconds,sizes,urls:files}
     }
   }
   await publish(target+'.webp',await readFile('film/output/Dhira-Background-'+variant+'.webp'))
@@ -75,7 +79,7 @@ if (web) {
     .map(name=>[name,urls[name]]))
   manifest.streams=streams
   const openings=Object.fromEntries(Object.entries(streams).map(([name,{codec,urls}])=>[
-    name.slice('journey-'.length,-4),{codec,urls:urls.slice(0,name.endsWith('-540.mp4')?6:1)}
+    name.slice('journey-'.length,-4),{codec,href:urls[0]}
   ]))
   const head=await build({...shared,entryPoints:['js/preload.js'],format:'iife',write:false,legalComments:'inline',
     define:{__OPENINGS__:JSON.stringify(openings)}})

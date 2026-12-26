@@ -39,9 +39,9 @@ try{
     assert.ok(header.includes('moov'),path+' should have a front-loaded index')
   }
   const segments=new Set(source.match(/static\/journey-[\w-]+\.m4s/g))
-  assert.equal(segments.size,80,'Expected four renditions of 20 fragments each')
+  assert.equal(segments.size,60,'Expected four openings and fourteen later files per rendition')
   for(const variant of ['wide','wide-540','portrait','portrait-540']){
-    const parts=Array.from({length:20},(_,i)=>{
+    const parts=[0,...Array.from({length:14},(_,i)=>i+6)].map(i=>{
       const path=[...segments].find(name=>name.startsWith('static/journey-'+variant+'-'+i+'-'))
       assert.ok(path,'Missing '+variant+' segment '+i)
       return path
@@ -51,6 +51,14 @@ try{
     assert.equal(r.status,200,parts[0])
     assert.match(r.headers.get('cache-control')||'',/max-age=31536000,\s*immutable/)
     const data=Buffer.from(await r.arrayBuffer())
+    let groups=0
+    for(let start=0;start<data.length;){
+      const length=data.readUInt32BE(start)
+      assert.ok(length>=8&&start+length<=data.length)
+      if(data.toString('ascii',start+4,start+8)==='moof')groups++
+      start+=length
+    }
+    assert.equal(groups,6,'The opening should stream six complete fragments')
     const init=data.indexOf('moov'),fragment=data.indexOf('moof')
     assert.equal(data.toString('ascii',4,8),'ftyp')
     assert.ok(init>0&&fragment>init&&data.indexOf('mdat')>fragment,parts[0]+' initialization and fragment')
