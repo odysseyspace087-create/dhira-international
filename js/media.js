@@ -13,16 +13,19 @@ export function openingBuffer(stream,compact){
   // the first bytes already in memory make a slow link look much faster.
   const hint=window.dhiraOpening
   const start=stream&&hint?.href===(stream.start?stream.urls[0]:stream.body)?hint.start:performance.now()
+  // A fast cached prefix says little about the network. On quick returns
+  // reserve a full swipe before unlocking, even for a partial cache hit.
+  const minimum=stream?.start?(hint?.returning?6:2.4):1.2
   let first=stream?{ahead:0,now:start}:null,rate
   return (ahead,now)=>{
     if(ahead>0&&!first)first={ahead,now}
     if(first&&ahead>first.ahead&&now-first.now>=250)
       rate=1000*(ahead-first.ahead)/(now-first.now)
-    if(rate===undefined)return ahead+.001>=1.2?1.2:6
+    if(rate===undefined)return ahead+.001>=minimum?minimum:6
     if(compact&&rate<2)return 6
     // Inertia can carry one swipe past six seconds. Reserve five segments
-    // at real-time throughput and one when the link supplies over 2x.
-    return Math.max(1.2,Math.min(6,10.2-4.2*rate))
+    // at real-time throughput, and fewer on fast connections.
+    return Math.max(minimum,Math.min(6,10.2-4.2*rate))
   }
 }
 

@@ -45,6 +45,21 @@ async function* readParts(url,sizes,signal,priority,progress){
   }
 }
 
+// A browser may skip a large response in its HTTP cache, and an early
+// navigation can discard the entire partial transfer. Keep completed 720p
+// fragments independently. Only the current hashes for each orientation
+// survive a change to the film. Storage is optional in private contexts.
+async function fragmentCache(stream){
+  try{
+    const cache=await caches.open('dhira-film-'+stream.variant)
+    const current=new Set(stream.urls.map(url=>new URL(url,location.href).href))
+    for(const key of await cache.keys()){
+      if(!current.has(key.url))cache.delete(key).catch(()=>{})
+    }
+    return cache
+  }catch{}
+}
+
 export function startStream(video,stream,duration,onBuffer,onFailure,loader){
   if(!stream||!window.MediaSource||!window.ReadableStream)return
   const type='video/mp4; codecs="'+stream.codec+'"'
@@ -55,8 +70,14 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
   const {signal}=controller
   const count=sizes.length
   const transfer=new AbortController()
+  const storage=start&&fragmentCache(stream)
+  // A paused or off-screen video may never send a frame callback.
+  let firstFrame
+  const presented=start&&loader.active&&video.requestVideoFrameCallback&&new Promise(resolve=>{
+    firstFrame=video.requestVideoFrameCallback(resolve)
+  })
   const position=()=>Math.min(count-1,Math.floor(video.currentTime/seconds))
-  let buffer,opening,busy=false,loaded=0
+  let buffer,opening,cache,busy=false,loaded=0
   const jobs=new Map()
 
   function cached(i){
@@ -78,8 +99,13 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
     job.request=new AbortController()
     try{
       const priority=i<=position()+1?'high':'low'
-      for await(const data of readParts(urls[i],[sizes[i]],job.request.signal,priority))
-        job.data=data
+      job.data=await saved(i)
+      if(!job.data&&!job.request.signal.aborted){
+        for await(const data of readParts(urls[i],[sizes[i]],job.request.signal,priority)){
+          job.data=data
+          save(i,data)
+        }
+      }
     }catch{
       if(job.request.signal.aborted)return
       job.failures++
@@ -91,15 +117,52 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
     }
     if(!signal.aborted&&jobs.get(i)===job)fill()
   }
+  function save(i,data){
+    cache?.put(urls[i],new Response(data)).catch(()=>{})
+  }
+  async function saved(i){
+    if(!cache)return
+    try{
+      const part=await cache.match(urls[i])
+      const data=await part?.arrayBuffer()
+      if(data?.byteLength===sizes[i])return data
+    }catch{}
+  }
   // The normal path streams all frames on a single connection after the
   // intro. Retain decoded ranges when a jump or failure switches to parts.
   async function* readFilm(){
-    if(start)yield* readParts(urls[0],[sizes[0]],transfer.signal,'high')
-    yield* readParts(body,start?sizes.slice(1):sizes,transfer.signal,'low',fraction=>{
+    if(start){
+      yield* readParts(urls[0],[sizes[0]],transfer.signal,'high')
+      // Give the decoded intro a paint before starting the large transfer.
+      if(presented&&position()===0){
+        await Promise.race([presented,new Promise(resolve=>setTimeout(resolve,200))])
+        await new Promise(requestAnimationFrame)
+      }
+      cache=await storage
+      if(transfer.signal.aborted)return
+      for(let i=1;cache&&i<count;i++){
+        const part=await saved(i)
+        if(transfer.signal.aborted)return
+        if(!part){
+          if(i===1)break
+          // Fill missing frames without re-downloading the cached prefix.
+          stopTransfer()
+          return
+        }
+        yield part
+        if(i===count-1)return
+      }
+    }
+    if(transfer.signal.aborted)return
+    for await(const part of readParts(body,start?sizes.slice(1):sizes,transfer.signal,'low',fraction=>{
       if(!signal.aborted&&loader.active)loader.progress(Math.min(.99,fraction))
-    })
+    })){
+      save(loaded,part)
+      yield part
+    }
   }
   function stopTransfer(){
+    if(firstFrame!==undefined)video.cancelVideoFrameCallback(firstFrame)
     transfer.abort()
     opening?.return()
     opening=undefined
@@ -145,8 +208,9 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
       }
     }
     if(busy)return
-    // On recovery, fill only the missing part of the rolling window.
-    const end=Math.min(count,first+6)
+    // Resume the whole remaining transfer even when we still have several
+    // seconds in reserve. Waiting for a near-empty buffer costs retry time.
+    const end=count
     for(const i of jobs.keys()){
       if(i>=end||i<first-1)retire(i)
     }

@@ -5,13 +5,16 @@ import {compactFilm} from './media'
 if(document.documentElement.classList.contains('film-loading')&&window.MediaSource){
   const variant=matchMedia('(min-aspect-ratio: 5/4)').matches?'wide':'portrait'
   const key='dhira-opening-'+variant
-  let compact=compactFilm()
+  let compact=compactFilm(),returning=false
   // A slow HTML revalidation says little about cached video. Reuse the
   // successful rendition briefly when the same opening is still deployed.
   try{
     const last=JSON.parse(localStorage.getItem(key))
     if(last&&last.until>Date.now()){
-      if(last.href===__OPENINGS__[variant].href)compact=false
+      if(last.href===__OPENINGS__[variant].href){
+        compact=false
+        returning=true
+      }
       if(last.href===__OPENINGS__[variant+'-540'].href)compact=true
     }
   }catch{} // Storage may be disabled.
@@ -25,7 +28,7 @@ if(document.documentElement.classList.contains('film-loading')&&window.MediaSour
     // Discover the stream early, but let the logo, styles and player arrive first.
     link.fetchPriority=compact?'low':'high'
     link.href=href
-    window.dhiraOpening={href,key,start:performance.now()}
+    window.dhiraOpening={href,key,returning,start:performance.now()}
     document.head.append(link)
   }
 }

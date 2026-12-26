@@ -51,7 +51,7 @@ for(const variant of variants){
       // at a keyframe without re-downloading the preceding footage.
       const body=name+'-stream.m4s'
       await publish(body,Buffer.concat(segments.slice(suffix?0:1)))
-      streams[name+'.mp4']={codec,seconds,sizes,start:!suffix,body:urls[body],urls:files}
+      streams[name+'.mp4']={variant,codec,seconds,sizes,start:!suffix,body:urls[body],urls:files}
     }
   }
   await publish(target+'.webp',await readFile('film/output/Dhira-Background-'+variant+'.webp'))

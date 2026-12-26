@@ -1,4 +1,4 @@
-// Exercise a real navigation while the server delays only the HTML.
+// Exercise navigation with delayed HTML and an interrupted film transfer.
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 import {serve} from './http.mjs'
@@ -6,9 +6,10 @@ import {serve} from './http.mjs'
 const server=await serve()
 const url='http://127.0.0.1:'+server.address().port+'/'
 const [respond]=server.listeners('request')
-let delay=false,requests=0
+let delay=false,requests=0,streams=0
 server.removeListener('request',respond)
 server.on('request',(req,res)=>{
+  if(req.url.includes('journey-wide-stream-'))streams++
   if(req.url==='/'){
     requests++
     if(delay)return setTimeout(()=>respond(req,res),3000)
@@ -25,6 +26,19 @@ try{
     const ranges=document.querySelector('video').buffered
     return ranges.length&&ranges.end(0)>11.9
   })
+  // Simulate closing a tab partway through the video. Keep only the
+  // first 7.2 seconds, then force a miss in the normal HTTP cache.
+  await first.waitForFunction(async()=>{
+    const cache=await caches.open('dhira-film-Wide')
+    return (await cache.keys()).length===19
+  })
+  await first.evaluate(async()=>{
+    const cache=await caches.open('dhira-film-Wide')
+    for(const key of await cache.keys()){
+      if(!/journey-wide-[1-5]-/.test(key.url))await cache.delete(key)
+    }
+  })
+  await (await context.newCDPSession(first)).send('Network.clearBrowserCache')
   const script=await first.locator('script[src]').getAttribute('src')
   await first.close()
   delay=true
@@ -41,6 +55,8 @@ try{
   assert.ok(result.fromServiceWorker())
   assert.equal(await page.locator('script[src]').getAttribute('src'),script)
   assert.equal(await page.locator('video').evaluate(v=>v.videoWidth),1280)
+  await page.waitForFunction(()=>document.querySelector('video').buffered.end(0)>23.9)
+  assert.equal(streams,1,'Cached prefix should resume with individual missing fragments')
   assert.equal(requests,2,'Network revalidation is still required')
   assert.ok(elapsed<2500,'Repeat visit should recover before delayed HTML arrives')
   delay=false
