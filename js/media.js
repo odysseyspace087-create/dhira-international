@@ -19,7 +19,7 @@ export function openingBuffer(stream,compact){
   // On a fresh desktop a fast start can be followed by a transport stall.
   // Cover the whole six-second opening scrub before allowing wheel input.
   const reserve=hint?.returning?(desktop?3.59:6):(desktop?6:2.4)
-  const minimum=stream?.start?reserve:1.2
+  const minimum=stream?.start?reserve:stream&&hint?.returning?6:1.2
   let first=stream?{ahead:0,now:start}:null,rate
   return (ahead,now)=>{
     if(ahead>0&&!first)first={ahead,now}

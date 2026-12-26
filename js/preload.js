@@ -15,7 +15,10 @@ if(document.documentElement.classList.contains('film-loading')&&window.MediaSour
         compact=false
         returning=true
       }
-      if(last.href===__OPENINGS__[variant+'-540'].href)compact=true
+      if(last.href===__OPENINGS__[variant+'-540'].href){
+        compact=true
+        returning=true
+      }
     }
   }catch{} // Storage may be disabled.
   window.dhiraCompact=compact
@@ -37,6 +40,6 @@ if(document.documentElement.classList.contains('film-loading')&&window.MediaSour
     link.fetchPriority=compact?'low':'high'
     link.href=href
     window.dhiraOpening={href,key,returning,poster,start:performance.now()}
-    document.head.append(link)
+    if(!compact||!returning)document.head.append(link)
   }
 }

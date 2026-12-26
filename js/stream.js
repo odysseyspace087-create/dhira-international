@@ -1,6 +1,6 @@
 // Reset the deadline on progress, including the response body. An active
 // download on a slow link may legitimately take much longer than one timeout.
-async function* readParts(url,sizes,signal,priority,progress,credentials='same-origin',idleMs=3500){
+async function* readParts(url,sizes,signal,priority,{progress,credentials='same-origin',idleMs=3500,from}={}){
   const request=new AbortController()
   const cancel=()=>request.abort()
   signal.addEventListener('abort',cancel,{once:true})
@@ -13,10 +13,18 @@ async function* readParts(url,sizes,signal,priority,progress,credentials='same-o
     watch()
     // Let an in-flight opening finish populating the HTTP cache across
     // a quick navigation. Rotation and explicit skip still cancel it.
-    const response=await fetch(url,{signal:request.signal,priority,credentials,keepalive:!!progress})
+    const headers=from===undefined?undefined:{Range:'bytes='+from+'-'}
+    const response=await fetch(url,{signal:request.signal,priority,headers,credentials,keepalive:!!progress})
     if(!response.ok)throw Error('Film request failed: '+response.status)
-    reader=response.body.getReader()
     const total=sizes.reduce((sum,size)=>sum+size,0)
+    if(from!==undefined){
+      const range='bytes '+from+'-'+(from+total-1)+'/'+(from+total)
+      if(response.status!==206||response.headers.get('Content-Range')!==range){
+        cancel()
+        throw Error('Incorrect film byte range')
+      }
+    }
+    reader=response.body.getReader()
     let chunk,received=0
     for(const size of sizes){
       const part=new Uint8Array(size)
@@ -46,12 +54,12 @@ async function* readParts(url,sizes,signal,priority,progress,credentials='same-o
 }
 
 // A browser may skip a large response in its HTTP cache, and an early
-// navigation can discard the entire partial transfer. Keep completed 720p
-// fragments independently. Only the current hashes for each orientation
+// navigation can discard the entire partial transfer. Keep completed
+// fragments independently. Only the current hashes for each rendition
 // survive a change to the film. Storage is optional in private contexts.
 async function fragmentCache(stream){
   try{
-    const cache=await caches.open('dhira-film-'+stream.variant)
+    const cache=await caches.open('dhira-film-'+stream.variant+(stream.start?'':'-540'))
     const current=new Set(stream.urls.map(url=>new URL(url,location.href).href))
     for(const key of await cache.keys()){
       if(!current.has(key.url))cache.delete(key).catch(()=>{})
@@ -70,7 +78,7 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
   const {signal}=controller
   const count=sizes.length
   const transfer=new AbortController()
-  const storage=start&&fragmentCache(stream)
+  const storage=fragmentCache(stream)
   const paintFirst=start&&loader.active&&!window.dhiraOpening?.returning&&matchMedia('(pointer: fine)').matches
   const position=()=>Math.min(count-1,Math.floor(video.currentTime/seconds))
   let buffer,opening,cache,busy=false,loaded=0
@@ -101,7 +109,7 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
         // connection pool if the original HTTP/2 session stopped responding.
         // A protected preview may need the normal same-origin credentials.
         const credentials=job.failures%2?'same-origin':'omit'
-        for await(const data of readParts(urls[i],[sizes[i]],job.request.signal,priority,null,credentials)){
+        for await(const data of readParts(urls[i],[sizes[i]],job.request.signal,priority,{credentials})){
           job.data=data
           save(i,data)
         }
@@ -139,27 +147,41 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
       if(paintFirst&&position()===0){
         await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
       }
-      cache=await storage
-      if(transfer.signal.aborted)return
-      for(let i=1;cache&&i<count;i++){
-        const part=await saved(i)
-        if(transfer.signal.aborted)return
-        if(!part){
-          if(i===1)break
-          // Fill missing frames without re-downloading the cached prefix.
-          stopTransfer()
-          return
-        }
-        yield part
-        if(i===count-1)return
-      }
     }
+    cache=await storage
     if(transfer.signal.aborted)return
-    for await(const part of readParts(body,start?sizes.slice(1):sizes,transfer.signal,'low',fraction=>{
-      if(!signal.aborted&&loader.active)loader.progress(Math.min(.99,fraction))
-    },'same-origin',paintFirst?1200:3500)){
-      save(loaded,part)
+    const first=start?1:0
+    // A compact preload is itself the full film. Only look for a saved
+    // prefix when the head has intentionally skipped that preload.
+    for(let i=first;cache&&(start||window.dhiraOpening?.returning)&&i<count;i++){
+      const part=await saved(i)
+      if(transfer.signal.aborted)return
+      if(!part){
+        if(i===first)break
+        stopTransfer()
+        return
+      }
       yield part
+      if(i===count-1)return
+    }
+    const progress=fraction=>{
+      if(!signal.aborted&&loader.active)loader.progress(Math.min(.99,fraction))
+    }
+    try{
+      for await(const part of readParts(body,sizes.slice(first),transfer.signal,'low',{progress,idleMs:paintFirst?1200:3500})){
+        save(loaded,part)
+        yield part
+      }
+    }catch(error){
+      // On touch devices a burst of parallel downloads can exhaust the
+      // connection before the next keyframe. Resume one contiguous range
+      // first. Invalid ranges and further stalls fall back to fragments.
+      if(transfer.signal.aborted||paintFirst||!loaded)throw error
+      const from=sizes.slice(first,loaded).reduce((n,size)=>n+size,0)
+      for await(const part of readParts(body,sizes.slice(loaded),transfer.signal,'high',{from,credentials:'omit'})){
+        save(loaded,part)
+        yield part
+      }
     }
   }
   function stopTransfer(){
