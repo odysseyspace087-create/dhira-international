@@ -41,21 +41,17 @@ for(const variant of variants){
       // A small independently playable opening gets the first frame on
       // screen. On constrained connections keep a single uninterrupted
       // stream so the second request can't starve a long first swipe.
-      const opening=segments.splice(0,10)
-      const sizes=opening.map(part=>part.length)
-      let start
-      if(!suffix){
-        const key=name+'-0.m4s'
-        await publish(key,opening.shift())
-        start=urls[key]
-      }
-      const files=await Promise.all([Buffer.concat(opening),...segments].map(async(data,i)=>{
-        const part=name+'-'+(i?i+sizes.length-1:start?1:0)+'.m4s'
+      const sizes=segments.map(part=>part.length)
+      const files=await Promise.all(segments.map(async(data,i)=>{
+        const part=name+'-'+i+'.m4s'
         await publish(part,data)
         return urls[part]
       }))
-      const lengths=[sizes.reduce((sum,n)=>sum+n,0),...segments.map(part=>part.length)]
-      streams[name+'.mp4']={codec,seconds,sizes,lengths,start,urls:files}
+      // Individual files also let a jump or interrupted transfer resume
+      // at a keyframe without re-downloading the preceding footage.
+      const body=name+'-stream.m4s'
+      await publish(body,Buffer.concat(segments.slice(suffix?0:1)))
+      streams[name+'.mp4']={codec,seconds,sizes,start:!suffix,body:urls[body],urls:files}
     }
   }
   await publish(target+'.webp',await readFile('film/output/Dhira-Background-'+variant+'.webp'))
@@ -86,8 +82,8 @@ if (web) {
     .filter(name=>name.startsWith('journey-')&&!name.endsWith('.m4s')||products.includes(basename(name,'.webp')))
     .map(name=>[name,urls[name]]))
   manifest.streams=streams
-  const openings=Object.fromEntries(Object.entries(streams).map(([name,{codec,urls,start}])=>[
-    name.slice('journey-'.length,-4),{codec,href:start||urls[0]}
+  const openings=Object.fromEntries(Object.entries(streams).map(([name,{codec,urls,start,body}])=>[
+    name.slice('journey-'.length,-4),{codec,href:start?urls[0]:body}
   ]))
   const head=await build({...shared,entryPoints:['js/preload.js'],format:'iife',write:false,legalComments:'inline',
     define:{__OPENINGS__:JSON.stringify(openings)}})

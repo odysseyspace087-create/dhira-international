@@ -3,12 +3,16 @@
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 import {serve} from './http.mjs'
+import {readdir,readFile} from 'node:fs/promises'
 
 const browser=await chromium.launch({channel:process.env.TEST_CHANNEL||'chrome'})
 const server=await serve()
 const url='http://127.0.0.1:'+server.address().port+'/'
 const segment=/\/journey-wide(?:-540)?-10-[\w]+\.m4s(?:\?|$)/
 const [serveFile]=server.listeners('request')
+const files=await readdir('dist/static')
+const partial=Buffer.concat(await Promise.all(Array.from({length:9},(_,i)=>
+  readFile('dist/static/'+files.find(f=>f.startsWith('journey-wide-'+(i+1)+'-'))))))
 
 async function check(mode){
   const page=await browser.newPage({viewport:{width:1366,height:768}})
@@ -20,6 +24,12 @@ async function check(mode){
     if(/\/journey-.*\.mp4(?:\?|$)/.test(r.url()))errors.push('Unexpected native fallback '+r.url())
   })
   async function intercept(req,res){
+    if(req.url.includes('journey-wide-stream-')){
+      // The main response stops at 12 seconds. The player must request
+      // missing fragments while keeping the first half of the movie.
+      res.writeHead(200,{'Content-Type':'video/iso.segment','Cache-Control':'no-store'}).end(partial)
+      return
+    }
     if(segment.test(req.url)){
       const attempt=++attempts
       // Fail after the last seek. Recovery must not depend on another scroll.

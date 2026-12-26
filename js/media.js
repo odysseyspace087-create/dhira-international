@@ -12,7 +12,7 @@ export function openingBuffer(stream,compact){
   // Count time spent preloading before the player bundle arrived. Otherwise
   // the first bytes already in memory make a slow link look much faster.
   const hint=window.dhiraOpening
-  const start=stream&&hint?.href===(stream.start||stream.urls[0])?hint.start:performance.now()
+  const start=stream&&hint?.href===(stream.start?stream.urls[0]:stream.body)?hint.start:performance.now()
   let first=stream?{ahead:0,now:start}:null,rate
   return (ahead,now)=>{
     if(ahead>0&&!first)first={ahead,now}
@@ -38,7 +38,7 @@ export function compactFilm(){
   // connection. Confirm it against actual document latency before preload.
   const nav=performance.getEntriesByType('navigation')[0]
   if(connection?.downlink>0&&connection.downlink<2.4&&nav&&
-    nav.responseStart-nav.requestStart>=120&&(!nav.workerStart||connection.rtt>=150))return true
+    !nav.workerStart&&nav.responseStart-nav.requestStart>=120)return true
   // Use measured transfer speed only for non-trivial network samples. Exclude
   // connection setup and cached responses, and leave fast displays at 720p.
   const samples=performance.getEntriesByType('resource').filter(e=>

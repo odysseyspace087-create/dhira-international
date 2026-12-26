@@ -11,7 +11,9 @@ async function* readParts(url,sizes,signal,priority,progress){
   }
   try{
     watch()
-    const response=await fetch(url,{signal:request.signal,priority})
+    // Let an in-flight opening finish populating the HTTP cache across
+    // a quick navigation. Rotation and explicit skip still cancel it.
+    const response=await fetch(url,{signal:request.signal,priority,keepalive:!!progress})
     if(!response.ok)throw Error('Film request failed: '+response.status)
     reader=response.body.getReader()
     const total=sizes.reduce((sum,size)=>sum+size,0)
@@ -47,11 +49,12 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
   if(!stream||!window.MediaSource||!window.ReadableStream)return
   const type='video/mp4; codecs="'+stream.codec+'"'
   if(!MediaSource.isTypeSupported(type))return
-  const {seconds,sizes,urls,lengths,start}=stream
+  const {seconds,sizes,urls,body,start}=stream
   const source=new MediaSource()
   const controller=new AbortController()
   const {signal}=controller
-  const count=urls.length+sizes.length-1
+  const count=sizes.length
+  const transfer=new AbortController()
   const position=()=>Math.min(count-1,Math.floor(video.currentTime/seconds))
   let buffer,opening,busy=false,loaded=0
   const jobs=new Map()
@@ -72,11 +75,10 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
   // Each later fragment has one owner, even when scroll and media events
   // coincide. Retries wake the pump without requiring a new scroll event.
   async function fetchPart(i,job){
-    const index=i-sizes.length+1
     job.request=new AbortController()
     try{
       const priority=i<=position()+1?'high':'low'
-      for await(const data of readParts(urls[index],[lengths[index]],job.request.signal,priority))
+      for await(const data of readParts(urls[i],[sizes[i]],job.request.signal,priority))
         job.data=data
     }catch{
       if(job.request.signal.aborted)return
@@ -89,45 +91,67 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
     }
     if(!signal.aborted&&jobs.get(i)===job)fill()
   }
-  async function* readOpening(){
-    const progress=fraction=>{
+  // The normal path streams all frames on a single connection after the
+  // intro. Retain decoded ranges when a jump or failure switches to parts.
+  async function* readFilm(){
+    if(start)yield* readParts(urls[0],[sizes[0]],transfer.signal,'high')
+    yield* readParts(body,start?sizes.slice(1):sizes,transfer.signal,'low',fraction=>{
       if(!signal.aborted&&loader.active)loader.progress(Math.min(.99,fraction))
-    }
-    if(start)yield* readParts(start,[sizes[0]],signal,'high')
-    yield* readParts(urls[0],start?sizes.slice(1):sizes,signal,'low',progress)
+    })
   }
-  async function nextOpening(){
+  function stopTransfer(){
+    transfer.abort()
+    opening?.return()
+    opening=undefined
+  }
+  async function nextFragment(){
     busy=true
     try{
-      if(!opening){
-        loaded=0
-        opening=readOpening()
-      }
+      opening??=readFilm()
       const {value}=await opening.next()
-      if(signal.aborted)return
+      if(transfer.signal.aborted)return
       buffer.appendBuffer(value)
-      if(++loaded===sizes.length){
-        opening.return()
-        opening=undefined
+      loaded++
+      if(loaded===(start?1:5)){
+        const hint=window.dhiraOpening
+        if(hint?.href===(start?urls[0]:body)){
+          try{
+            localStorage.setItem(hint.key,JSON.stringify({href:hint.href,until:Date.now()+600000}))
+          }catch{} // Buffering does not require local storage.
+        }
+      }
+      if(loaded===count){
+        await opening.next()
+        stopTransfer()
       }
     }catch{
-      if(!signal.aborted)onFailure()
-    }finally{busy=false}
+      if(!signal.aborted&&!transfer.signal.aborted){
+        stopTransfer()
+        if(!loaded)return onFailure()
+      }
+    }finally{
+      busy=false
+      if(!signal.aborted&&transfer.signal.aborted)fill()
+    }
   }
   function fill(){
-    if(!buffer||signal.aborted||busy||buffer.updating||document.hidden)return
+    if(!buffer||signal.aborted||buffer.updating||document.hidden)return
     const first=position()
-    if(start&&loaded===1&&video.readyState<2&&loader.active&&first===0)return
-    if(first<sizes.length&&(loaded<sizes.length||!cached(first)))return nextOpening()
-
-    // The opening covers two quick swipes. Start later requests in parallel
-    // as soon as the rolling seven-second window approaches the boundary.
+    if(!transfer.signal.aborted){
+      if(loaded&&first>=loaded+3)stopTransfer()
+      else{
+        if(busy||start&&loaded===1&&video.readyState<2&&loader.active&&first===0)return
+        return nextFragment()
+      }
+    }
+    if(busy)return
+    // On recovery, fill only the missing part of the rolling window.
     const end=Math.min(count,first+6)
     for(const i of jobs.keys()){
       if(i>=end||i<first-1)retire(i)
     }
     let ready,complete=true
-    for(let i=Math.max(first,sizes.length);i<end;i++){
+    for(let i=first;i<end;i++){
       if(cached(i))continue
       complete=false
       let job=jobs.get(i)
@@ -159,7 +183,7 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
   video.src=URL.createObjectURL(source)
   return ()=>{
     controller.abort()
-    opening?.return()
+    stopTransfer()
     for(const i of jobs.keys())retire(i)
   }
 }

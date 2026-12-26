@@ -23,12 +23,17 @@ try{
   await first.evaluate(()=>navigator.serviceWorker.ready.then(()=>true))
   await first.waitForFunction(()=>{
     const ranges=document.querySelector('video').buffered
-    return ranges.length&&ranges.end(0)>7
+    return ranges.length&&ranges.end(0)>11.9
   })
   const script=await first.locator('script[src]').getAttribute('src')
   await first.close()
   delay=true
   const page=await context.newPage()
+  // On a return with worse network estimates, use the opening that already
+  // completed. The other rendition may have no cached frames at all.
+  await page.addInitScript(()=>Object.defineProperty(navigator,'connection',{
+    value:{effectiveType:'3g',rtt:300,downlink:1.5}
+  }))
   const start=Date.now()
   const result=await page.goto(url,{waitUntil:'domcontentloaded'})
   await page.waitForFunction(()=>!document.documentElement.classList.contains('film-loading'))

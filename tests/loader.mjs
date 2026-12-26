@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 // Exercise native MP4 on the preview server and the segmented web build in dist.
 const url=process.env.TEST_URL||'http://127.0.0.1:4173/'
 const movie=/\/journey-[\w-]+\.(?:mp4|m4s)$/
-const segment=/\/journey-((?:wide|portrait)(?:-540)?)-(\d+)-[\w]+\.m4s$/
+const segment=/\/journey-((?:wide|portrait)(?:-540)?)-(\d+|stream)-[\w]+\.m4s$/
 const portraitMovie=/\/journey-portrait[\w-]*\.(?:mp4|m4s)$/
 const browser=await chromium.launch({channel:process.env.TEST_CHANNEL||'chrome'})
 const errors=[]
@@ -44,7 +44,7 @@ try{
     // Let speculative loading settle while the visitor is reading the opening.
     await page.waitForLoadState('networkidle')
     assert.equal(movies.length,2,'The fast stream should use the intro and its continuation')
-    assert.equal(Number(movies[1].match(segment)?.[2]),1)
+    assert.equal(movies[1].match(segment)?.[2],'stream')
     assert.equal(Number(movies[0].match(segment)?.[2]),0)
   }
 
@@ -70,7 +70,7 @@ try{
     assert.ok(parts.every(Boolean),'Healthy segmented playback should only request fragments')
     assert.equal(new Set(parts.map(match=>match[1])).size,1)
     assert.equal(Number(parts[0][2]),0)
-    assert.ok(parts.some(match=>Number(match[2])===19))
+    assert.equal(movies.length,2,'A completed stream must not refetch the last frame')
   }else{
     // A native reader may request multiple ranges from the same file.
     assert.equal(new Set(movies).size,1)

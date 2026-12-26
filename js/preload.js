@@ -3,10 +3,20 @@ import {compactFilm} from './media'
 // Run in the production head, after the viewport and motion preferences
 // are known. Use the same selection in the player so no other film starts.
 if(document.documentElement.classList.contains('film-loading')&&window.MediaSource){
-  const compact=window.dhiraCompact=compactFilm()
-  const {codec,href}=__OPENINGS__[
-    (matchMedia('(min-aspect-ratio: 5/4)').matches?'wide':'portrait')+(compact?'-540':'')
-  ]
+  const variant=matchMedia('(min-aspect-ratio: 5/4)').matches?'wide':'portrait'
+  const key='dhira-opening-'+variant
+  let compact=compactFilm()
+  // A slow HTML revalidation says little about cached video. Reuse the
+  // successful rendition briefly when the same opening is still deployed.
+  try{
+    const last=JSON.parse(localStorage.getItem(key))
+    if(last&&last.until>Date.now()){
+      if(last.href===__OPENINGS__[variant].href)compact=false
+      if(last.href===__OPENINGS__[variant+'-540'].href)compact=true
+    }
+  }catch{} // Storage may be disabled.
+  window.dhiraCompact=compact
+  const {codec,href}=__OPENINGS__[variant+(compact?'-540':'')]
   if(MediaSource.isTypeSupported('video/mp4; codecs="'+codec+'"')){
     const link=document.createElement('link')
     link.rel='preload'
@@ -15,7 +25,7 @@ if(document.documentElement.classList.contains('film-loading')&&window.MediaSour
     // Discover the stream early, but let the logo, styles and player arrive first.
     link.fetchPriority=compact?'low':'high'
     link.href=href
-    window.dhiraOpening={href,start:performance.now()}
+    window.dhiraOpening={href,key,start:performance.now()}
     document.head.append(link)
   }
 }
