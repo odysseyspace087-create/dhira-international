@@ -362,8 +362,9 @@ async function loadFilm(nativeOnly=false){
   if(warming)loader.progress(0)
   if(!window.embeddedFilm){
     const name='journey-'+variant+(light?'-540':'')+'.mp4'
-    if(!nativeOnly)stopStream=startStream(video,streamFor(name),duration,checkBuffer,retryNative,loader)
-    bufferTarget=openingBuffer(!!stopStream)
+    const stream=streamFor(name)
+    if(!nativeOnly)stopStream=startStream(video,stream,duration,checkBuffer,retryNative,loader)
+    bufferTarget=openingBuffer(stopStream&&stream,light)
     if(!stopStream)video.src=media(name)
     return
   }
@@ -404,6 +405,9 @@ function configure(){
     measure()
   }else{
     if(!deferFilm)loadFilm()
+    // On a fresh home visit ResizeObserver supplies the first measurements
+    // after layout. Rotation and deep links need their coordinates now.
+    if(!span&&loader.active&&(!location.hash||location.hash==='#home'))return
     measure()
     if(previous>0&&previous<1)scrollToY(positionAt(previous*duration),true)
     progress=progressAt(scrollY)

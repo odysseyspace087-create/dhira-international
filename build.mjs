@@ -47,7 +47,8 @@ for(const variant of variants){
         await publish(part,data)
         return urls[part]
       }))
-      streams[name+'.mp4']={codec,seconds,sizes,urls:files}
+      const lengths=[sizes.reduce((sum,n)=>sum+n,0),...segments.map(part=>part.length)]
+      streams[name+'.mp4']={codec,seconds,sizes,lengths,urls:files}
     }
   }
   await publish(target+'.webp',await readFile('film/output/Dhira-Background-'+variant+'.webp'))
@@ -62,12 +63,12 @@ for (const [font, style] of [['eb-garamond','normal'],['eb-garamond','italic'],[
 const shared = { entryPoints:['js/main.js'],bundle:true,minify:true,target:'es2020',legalComments:'linked' }
 
 if (web) {
-  await publish('dhira-logo.jpeg',await readFile('assets/dhira-logo.jpeg'))
+  await publish('dhira-logo.webp',await sharp('assets/dhira-logo.jpeg').webp({quality:90,effort:5}).toBuffer())
   await publish('mark.svg',await readFile(media+'/mark.svg'))
   let html=await readFile('index.html','utf8')
   let css=await readFile('styles.css','utf8')
   for(const [name,url] of Object.entries(urls)){
-    const original=(name==='dhira-logo.jpeg'?'assets/':media+'/')+name
+    const original=name==='dhira-logo.webp'?'assets/dhira-logo.jpeg':media+'/'+name
     html=html.replaceAll(original,url)
     css=css.replaceAll(original,basename(url))
   }

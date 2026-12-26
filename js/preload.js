@@ -12,8 +12,10 @@ if(document.documentElement.classList.contains('film-loading')&&window.MediaSour
     link.rel='preload'
     link.as='fetch'
     link.crossOrigin='anonymous'
-    link.fetchPriority='high'
+    // Discover the stream early, but let the logo, styles and player arrive first.
+    link.fetchPriority='low'
     link.href=href
+    window.dhiraOpening={href,start:performance.now()}
     document.head.append(link)
   }
 }

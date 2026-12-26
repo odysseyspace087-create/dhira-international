@@ -6,15 +6,20 @@ export function streamFor(name){return urls?.streams?.[name]}
 
 // Measure seconds of contiguous video gained per second of real time. Start
 // conservatively until we have a sample, but never wait to sample a cache hit.
-export function openingBuffer(segmented){
+export function openingBuffer(stream,compact){
   // Segments arrive in whole 1.2 s steps. A native range grows in smaller
   // increments, so exclude its initial connection and metadata latency.
-  let first=segmented?{ahead:0,now:performance.now()}:null,rate
+  // Count time spent preloading before the player bundle arrived. Otherwise
+  // the first bytes already in memory make a slow link look much faster.
+  const hint=window.dhiraOpening
+  const start=stream&&hint?.href===stream.urls[0]?hint.start:performance.now()
+  let first=stream?{ahead:0,now:start}:null,rate
   return (ahead,now)=>{
     if(ahead>0&&!first)first={ahead,now}
     if(first&&ahead>first.ahead&&now-first.now>=250)
       rate=1000*(ahead-first.ahead)/(now-first.now)
     if(rate===undefined)return ahead+.001>=1.2?1.2:6
+    if(compact&&rate<2)return 6
     // Inertia can carry one swipe past six seconds. Reserve five segments
     // at real-time throughput and one when the link supplies over 2x.
     return Math.max(1.2,Math.min(6,10.2-4.2*rate))

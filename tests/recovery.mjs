@@ -1,0 +1,95 @@
+// Run after node build.mjs --web. Use a real partial HTTP response because
+// a rejected fetch doesn't exercise a stalled response.arrayBuffer().
+import assert from 'node:assert/strict'
+import {chromium} from 'playwright-core'
+import {serve} from './http.mjs'
+
+const browser=await chromium.launch({channel:process.env.TEST_CHANNEL||'chrome'})
+const server=await serve()
+const url='http://127.0.0.1:'+server.address().port+'/'
+const segment=/\/journey-wide(?:-540)?-6-[\w]+\.m4s(?:\?|$)/
+const [serveFile]=server.listeners('request')
+
+async function check(mode){
+  const page=await browser.newPage({viewport:{width:1366,height:768}})
+  page.setDefaultTimeout(16000)
+  const errors=[],stationary=Promise.withResolvers()
+  let attempts=0,closed=false
+  page.on('pageerror',e=>errors.push(e.message))
+  page.on('request',r=>{
+    if(/\/journey-.*\.mp4(?:\?|$)/.test(r.url()))errors.push('Unexpected native fallback '+r.url())
+  })
+  async function intercept(req,res){
+    if(segment.test(req.url)){
+      const attempt=++attempts
+      // Fail after the last seek. Recovery must not depend on another scroll.
+      await stationary.promise
+      if((mode==='errors'&&attempt<=2)||(mode==='rotate'&&attempt===1)){
+        res.writeHead(503,{'Cache-Control':'no-store'}).end()
+        return
+      }
+      if((mode==='stall'&&attempt===1)||(mode==='rotate'&&attempt===2)){
+        res.once('close',()=>closed=true)
+        res.writeHead(200,{'Content-Type':'video/iso.segment','Content-Length':4096,'Cache-Control':'no-store'})
+        res.write(Buffer.alloc(2048))
+        return
+      }
+    }
+    serveFile(req,res)
+  }
+  server.off('request',serveFile).on('request',intercept)
+  try{
+    await page.goto(url,{waitUntil:'domcontentloaded'})
+    await page.waitForFunction(()=>{
+      const v=document.querySelector('video')
+      return !document.documentElement.classList.contains('film-loading')&&v.buffered.length&&v.buffered.end(0)>=7.19
+    })
+    const src=await page.evaluate(()=>{
+      const rail=document.querySelector('.journey')
+      scrollTo(0,rail.offsetTop+(rail.offsetHeight-rail.querySelector('.stage').offsetHeight)*5.9/24)
+      return rail.querySelector('video').currentSrc
+    })
+    assert.match(src,/^blob:/)
+    await page.waitForFunction(()=>{
+      const v=document.querySelector('video')
+      return v.paused&&!v.seeking&&Math.abs(v.currentTime-5.9)<.05
+    })
+    // Outlast the 220 ms easing tween and any final seeked/timeupdate events.
+    await page.waitForTimeout(300)
+    const retry=mode==='rotate'?page.waitForResponse(r=>segment.test(r.url())&&r.status()===200):null
+    stationary.resolve()
+    if(retry){
+      await retry
+      await page.setViewportSize({width:390,height:844})
+      await page.waitForFunction(old=>{
+        const v=document.querySelector('video')
+        return v.currentSrc!==old&&v.currentSrc.startsWith('blob:')&&v.videoHeight>v.videoWidth&&
+          v.readyState>=2&&!v.seeking&&Math.abs(v.currentTime-5.9)<.1
+      },src)
+      await page.waitForLoadState('networkidle')
+    }else{
+      await page.waitForFunction(()=>{
+        const v=document.querySelector('video'),b=v.buffered
+        return b.length&&b.start(0)<.01&&b.end(0)>=11.9
+      })
+      const v=await page.locator('video').evaluate(el=>[el.currentSrc,el.currentTime,el.paused])
+      assert.equal(v[0],src,'The original MediaSource should recover')
+      assert.ok(v[2]&&Math.abs(v[1]-5.9)<.05,'Recovery moved the paused frame')
+    }
+    if(mode!=='errors')assert.ok(closed,'The stalled request should be cancelled')
+    assert.ok(attempts>=2&&attempts<=8,'Unexpected segment retries: '+attempts)
+    assert.deepEqual(errors,[])
+    console.log(mode+' recovery passed with '+attempts+' requests to fragment 6')
+  }finally{
+    stationary.resolve()
+    await page.close()
+    server.off('request',intercept).on('request',serveFile)
+  }
+}
+try{
+  for(const mode of ['errors','stall','rotate'])await check(mode)
+}finally{
+  server.close()
+  server.closeAllConnections()
+  await browser.close()
+}
