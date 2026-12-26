@@ -12,7 +12,7 @@ export function openingBuffer(stream,compact){
   // Count time spent preloading before the player bundle arrived. Otherwise
   // the first bytes already in memory make a slow link look much faster.
   const hint=window.dhiraOpening
-  const start=stream&&hint?.href===stream.urls[0]?hint.start:performance.now()
+  const start=stream&&hint?.href===(stream.start||stream.urls[0])?hint.start:performance.now()
   let first=stream?{ahead:0,now:start}:null,rate
   return (ahead,now)=>{
     if(ahead>0&&!first)first={ahead,now}

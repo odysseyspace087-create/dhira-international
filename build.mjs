@@ -38,17 +38,24 @@ for(const variant of variants){
     if(web){
       const {segmentFilm}=await import('./film/segments.mjs')
       const {codec,seconds,segments}=segmentFilm(mp4)
-      // Deliver the opening as one response. Keep the frame-aligned
-      // boundaries so decoding can begin while the response is in flight.
+      // A small independently playable opening gets the first frame on
+      // screen. On constrained connections keep a single uninterrupted
+      // stream so the second request can't starve a long first swipe.
       const opening=segments.splice(0,10)
       const sizes=opening.map(part=>part.length)
+      let start
+      if(!suffix){
+        const key=name+'-0.m4s'
+        await publish(key,opening.shift())
+        start=urls[key]
+      }
       const files=await Promise.all([Buffer.concat(opening),...segments].map(async(data,i)=>{
-        const part=name+'-'+(i?i+sizes.length-1:0)+'.m4s'
+        const part=name+'-'+(i?i+sizes.length-1:start?1:0)+'.m4s'
         await publish(part,data)
         return urls[part]
       }))
       const lengths=[sizes.reduce((sum,n)=>sum+n,0),...segments.map(part=>part.length)]
-      streams[name+'.mp4']={codec,seconds,sizes,lengths,urls:files}
+      streams[name+'.mp4']={codec,seconds,sizes,lengths,start,urls:files}
     }
   }
   await publish(target+'.webp',await readFile('film/output/Dhira-Background-'+variant+'.webp'))
@@ -79,12 +86,14 @@ if (web) {
     .filter(name=>name.startsWith('journey-')&&!name.endsWith('.m4s')||products.includes(basename(name,'.webp')))
     .map(name=>[name,urls[name]]))
   manifest.streams=streams
-  const openings=Object.fromEntries(Object.entries(streams).map(([name,{codec,urls}])=>[
-    name.slice('journey-'.length,-4),{codec,href:urls[0]}
+  const openings=Object.fromEntries(Object.entries(streams).map(([name,{codec,urls,start}])=>[
+    name.slice('journey-'.length,-4),{codec,href:start||urls[0]}
   ]))
   const head=await build({...shared,entryPoints:['js/preload.js'],format:'iife',write:false,legalComments:'inline',
     define:{__OPENINGS__:JSON.stringify(openings)}})
-  html=html.replace('</head>',()=>'<script>'+head.outputFiles[0].text+'</script></head>')
+  // The stylesheet must not delay discovery of the selected film.
+  const sheet='<link rel="stylesheet" href="styles.css">'
+  html=html.replace(sheet,'').replace('</head>',()=>'<script>'+head.outputFiles[0].text+'</script>'+sheet+'</head>')
   const result=await build({...shared,format:'esm',splitting:true,outdir:out,
     metafile:true,entryNames:'script-[hash]',chunkNames:'[name]-[hash]',
     define:{__MEDIA_JSON__:JSON.stringify(JSON.stringify(manifest))}})

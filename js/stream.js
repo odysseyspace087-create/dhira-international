@@ -47,7 +47,7 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
   if(!stream||!window.MediaSource||!window.ReadableStream)return
   const type='video/mp4; codecs="'+stream.codec+'"'
   if(!MediaSource.isTypeSupported(type))return
-  const {seconds,sizes,urls,lengths}=stream
+  const {seconds,sizes,urls,lengths,start}=stream
   const source=new MediaSource()
   const controller=new AbortController()
   const {signal}=controller
@@ -89,14 +89,19 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
     }
     if(!signal.aborted&&jobs.get(i)===job)fill()
   }
+  async function* readOpening(){
+    const progress=fraction=>{
+      if(!signal.aborted&&loader.active)loader.progress(Math.min(.99,fraction))
+    }
+    if(start)yield* readParts(start,[sizes[0]],signal,'high')
+    yield* readParts(urls[0],start?sizes.slice(1):sizes,signal,'low',progress)
+  }
   async function nextOpening(){
     busy=true
     try{
       if(!opening){
         loaded=0
-        opening=readParts(urls[0],sizes,signal,'low',fraction=>{
-          if(!signal.aborted&&loader.active)loader.progress(Math.min(.99,fraction))
-        })
+        opening=readOpening()
       }
       const {value}=await opening.next()
       if(signal.aborted)return
@@ -112,6 +117,7 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
   function fill(){
     if(!buffer||signal.aborted||busy||buffer.updating||document.hidden)return
     const first=position()
+    if(start&&loaded===1&&video.readyState<2&&loader.active&&first===0)return
     if(first<sizes.length&&(loaded<sizes.length||!cached(first)))return nextOpening()
 
     // The opening covers two quick swipes. Start later requests in parallel
@@ -148,7 +154,7 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
       fill()
     }catch{onFailure()}
   },{once:true,signal})
-  for(const event of ['seeking','timeupdate'])video.addEventListener(event,fill,{signal})
+  for(const event of ['loadeddata','seeked','seeking','timeupdate'])video.addEventListener(event,fill,{signal})
   document.addEventListener('visibilitychange',fill,{signal})
   video.src=URL.createObjectURL(source)
   return ()=>{

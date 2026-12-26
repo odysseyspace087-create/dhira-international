@@ -43,7 +43,8 @@ try{
     assert.match(await page.locator('video').evaluate(v=>v.currentSrc),/^blob:/)
     // Let speculative loading settle while the visitor is reading the opening.
     await page.waitForLoadState('networkidle')
-    assert.equal(movies.length,1,'Idle prefetch should use one opening request')
+    assert.equal(movies.length,2,'The fast stream should use the intro and its continuation')
+    assert.equal(Number(movies[1].match(segment)?.[2]),1)
     assert.equal(Number(movies[0].match(segment)?.[2]),0)
   }
 
