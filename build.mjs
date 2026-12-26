@@ -28,10 +28,23 @@ await Promise.all(products.map(async(id, i) =>
     .webp({quality: 88}).toBuffer())
 ))
 const variants=['Wide','Portrait']
+const streams={}
 for(const variant of variants){
   const target='journey-'+variant.toLowerCase()
   for(const suffix of ['','-540']){
-    await publish(target+suffix+'.mp4',await readFile('film/output/Dhira-Scroll-'+variant+suffix+'.mp4'))
+    const name=target+suffix
+    const mp4=await readFile('film/output/Dhira-Scroll-'+variant+suffix+'.mp4')
+    await publish(name+'.mp4',mp4)
+    if(web&&variant==='Wide'){
+      const {segmentFilm}=await import('./film/segments.mjs')
+      const {codec,seconds,segments}=segmentFilm(mp4)
+      const files=await Promise.all(segments.map(async(data,i)=>{
+        const part=name+'-'+i+'.m4s'
+        await publish(part,data)
+        return urls[part]
+      }))
+      streams[name+'.mp4']={codec,seconds,urls:files}
+    }
   }
   await publish(target+'.webp',await readFile('film/output/Dhira-Background-'+variant+'.webp'))
 }
@@ -58,8 +71,9 @@ if (web) {
   // A stable inline lookup avoids a serial request for a shared manifest
   // chunk. Only include media that the JS selects at runtime.
   const manifest=Object.fromEntries(Object.keys(urls).sort()
-    .filter(name=>name.startsWith('journey-')||products.includes(basename(name,'.webp')))
+    .filter(name=>name.startsWith('journey-')&&!name.endsWith('.m4s')||products.includes(basename(name,'.webp')))
     .map(name=>[name,urls[name]]))
+  manifest.streams=streams
   const result=await build({...shared,format:'esm',splitting:true,outdir:out,
     metafile:true,entryNames:'script-[hash]',chunkNames:'[name]-[hash]',
     define:{__MEDIA_JSON__:JSON.stringify(JSON.stringify(manifest))}})

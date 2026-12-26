@@ -1,9 +1,10 @@
 import {chromium} from 'playwright-core'
 import assert from 'node:assert/strict'
 
-// Use the served site so the real MP4 response can be held or interrupted.
+// Exercise native MP4 on the preview server and the segmented web build in dist.
 const url=process.env.TEST_URL||'http://127.0.0.1:4173/'
-const movie='**/journey-*.mp4'
+const movie=/\/journey-[\w-]+\.(?:mp4|m4s)$/
+const segment=/\/journey-wide(-540)?-(\d+)-[\w]+\.m4s$/
 const browser=await chromium.launch({channel:process.env.TEST_CHANNEL||'chrome'})
 const errors=[]
 async function open(options){
@@ -34,6 +35,14 @@ try{
     const video=document.querySelector('.journey video')
     return !document.documentElement.classList.contains('film-loading')&&video.readyState>=2&&!video.seeking
   }),'The film should be ready when the loader leaves')
+  const web=await page.locator('script[src*="static/script-"]').count()>0
+  if(web){
+    assert.match(movies[0],segment)
+    // Let speculative loading settle while the visitor is reading the opening.
+    await page.waitForLoadState('networkidle')
+    assert.ok(movies.length<=6,'Idle prefetch should stay within 7.2s of film')
+    assert.ok(movies.every(src=>Number(src.match(segment)?.[2])<6))
+  }
 
   // Verify the first real wheel gesture on a cold visit reaches the screen.
   await page.evaluate(()=>{
@@ -49,20 +58,65 @@ try{
     const time=24*(scrollY-rail.offsetTop)/(rail.offsetHeight-rail.querySelector('.stage').offsetHeight)
     return time>0&&!rail.querySelector('video').seeking&&Math.abs(window.presentedTime-time)<.1
   })
-  // A progressive reader may request another range from this same file.
+  // Jump outside the opening buffer. Only the selected rendition may load.
   await page.evaluate(()=>scrollTo(0,document.querySelector('.journey').offsetHeight-innerHeight))
   await page.waitForFunction(()=>window.presentedTime>23.9)
-  assert.equal(new Set(movies).size,1)
-  assert.match(movies[0],/journey-wide.*\.mp4$/)
+  if(web){
+    const parts=movies.map(src=>src.match(segment))
+    assert.ok(parts.every(Boolean),'Healthy wide playback should only request fragments')
+    assert.equal(new Set(parts.map(match=>match[1])).size,1)
+    assert.equal(Number(parts[0][2]),0)
+    assert.ok(parts.some(match=>Number(match[2])===19))
+  }else{
+    // A native reader may request multiple ranges from the same file.
+    assert.equal(new Set(movies).size,1)
+    assert.match(movies[0],/journey-wide.*\.mp4$/)
+  }
   await page.close()
+
+  if(web){
+    const native=await open()
+    let failures=0
+    await native.route(segment,route=>{failures++;return route.abort()})
+    await native.goto(url,{waitUntil:'domcontentloaded'})
+    await native.locator('#film-loader').waitFor({state:'detached'})
+    const player=await native.locator('video').evaluate(v=>[v.currentSrc,v.readyState])
+    assert.ok(failures>0)
+    assert.match(player[0],/journey-wide.*\.mp4$/)
+    assert.ok(player[1]>=2,'A failed fragment should recover via the native MP4')
+    await native.close()
+  }
 
   // A rotation while the download is pending must retire the old variant.
   const rotate=await open({viewport:{width:390,height:844}})
-  await rotate.route('**/journey-portrait*.mp4',()=>{})
+  await rotate.addInitScript(()=>{
+    const revoke=URL.revokeObjectURL
+    window.revoked=[]
+    URL.revokeObjectURL=url=>{window.revoked.push(url);revoke.call(URL,url)}
+  })
+  const portrait=Promise.withResolvers()
+  await rotate.route('**/journey-portrait*.mp4',async route=>{
+    await portrait.promise
+    await route.continue()
+  },{times:1})
   await Promise.all([rotate.waitForRequest(movie),rotate.goto(url,{waitUntil:'domcontentloaded'})])
   await rotate.setViewportSize({width:1024,height:768})
-  await rotate.locator('#film-loader').waitFor({state:'detached'})
+  try{await rotate.locator('#film-loader').waitFor({state:'detached'})}
+  finally{portrait.resolve()}
   assert.equal(await rotate.locator('.journey video').evaluate(v=>v.videoWidth),1280)
+  if(web){
+    // A second rotation must retire the segmented player and its object URL.
+    const objectURL=await rotate.locator('video').evaluate(v=>v.currentSrc)
+    assert.match(objectURL,/^blob:/)
+    await rotate.setViewportSize({width:390,height:844})
+    await rotate.waitForFunction(()=>{
+      const v=document.querySelector('video')
+      return v.currentSrc.includes('journey-portrait')&&v.videoWidth===720&&v.readyState>=2
+    })
+    assert(await rotate.evaluate(src=>window.revoked.includes(src),objectURL))
+    await rotate.emulateMedia({reducedMotion:'reduce'})
+    await rotate.waitForFunction(()=>!document.querySelector('video').hasAttribute('src'))
+  }
   await rotate.close()
 
   // Exercise native range loading with the network slower than a full download.
@@ -70,20 +124,24 @@ try{
   await mobile.addInitScript(()=>Object.defineProperty(navigator,'hardwareConcurrency',{value:2}))
   const session=await mobile.context().newCDPSession(mobile)
   await session.send('Network.enable')
-  await session.send('Network.emulateNetworkConditions',{offline:false,latency:80,downloadThroughput:400000,uploadThroughput:100000})
+  await session.send('Network.emulateNetworkConditions',{offline:false,latency:150,downloadThroughput:200000,uploadThroughput:100000})
   const sources=new Set()
-  mobile.on('request',r=>{if(r.url().endsWith('.mp4'))sources.add(r.url())})
+  mobile.on('request',r=>{if(movie.test(r.url()))sources.add(r.url())})
   await mobile.goto(url,{waitUntil:'domcontentloaded'})
-  await mobile.waitForSelector('#film-loader',{state:'detached'})
-  const state=await mobile.locator('video').evaluate(v=>[v.videoWidth,v.videoHeight,v.buffered.end(0),v.duration])
+  const state=await (await mobile.waitForFunction(()=>{
+    if(document.documentElement.classList.contains('film-loading'))return false
+    const v=document.querySelector('video')
+    return [v.videoWidth,v.videoHeight,v.buffered.length?v.buffered.end(0):0,v.duration]
+  })).jsonValue()
   assert.deepEqual(state.slice(0,2),[540,960])
-  assert.ok(state[2]>0&&state[2]<state[3],'The film must unlock before the entire download')
+  assert.ok(state[2]>=3&&state[2]<state[3],'Slow mobile should buffer at least 3s and unlock before full download: '+state)
   assert.equal(sources.size,1)
+  assert.match([...sources][0],/journey-portrait-540.*\.mp4$/)
   await mobile.close()
 
   const direct=await open()
   let fetched=false
-  direct.on('request',r=>{if(r.url().endsWith('.mp4'))fetched=true})
+  direct.on('request',r=>{if(movie.test(r.url()))fetched=true})
   await direct.goto(url+'#quote')
   await direct.waitForFunction(()=>scrollY>document.querySelector('.journey').offsetHeight)
   assert.equal(fetched,false,'A contact deep link should not fetch the film')
@@ -106,11 +164,12 @@ try{
     await fallback.goto(url)
     await fallback.locator('html.still:not(.film-loading) .still-markets').waitFor()
     assert.equal(await fallback.locator('#film-loader').isVisible(),false)
-    assert.equal(requests>0,!reduced,'Reduced motion should skip the MP4 request')
+    assert.equal(requests>0,!reduced,'Reduced motion should skip all film requests')
     await fallback.mouse.wheel(0,500)
     await fallback.waitForFunction(()=>scrollY>0)
     await fallback.close()
   }
   assert.deepEqual(errors,[])
-  console.log('Progressive preload, first wheel, rotation, low-end mobile, direct links, skipping, error and reduced motion passed.')
+  console.log(web?'Segmented preload and MP4 fallback':'Native preload',
+    'passed with first wheel, rotation, low-end mobile, direct links, skipping, errors and reduced motion.')
 }finally{await browser.close()}

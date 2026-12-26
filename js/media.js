@@ -2,6 +2,24 @@
 // retain relative paths so index.html continues to work without a server.
 const urls=typeof __MEDIA_JSON__==='string' ? JSON.parse(__MEDIA_JSON__) : null
 export function media(name){return urls ? urls[name] : 'assets/web/'+name}
+export function streamFor(name){return urls?.streams?.[name]}
+
+// Measure seconds of contiguous video gained per second of real time. Start
+// conservatively until we have a sample, but never wait to sample a cache hit.
+export function openingBuffer(segmented){
+  // Segments arrive in whole 1.2 s steps. A native range grows in smaller
+  // increments, so exclude its initial connection and metadata latency.
+  let first=segmented?{ahead:0,now:performance.now()}:null,rate
+  return (ahead,now)=>{
+    if(ahead>0&&!first)first={ahead,now}
+    if(first&&ahead>first.ahead&&now-first.now>=250)
+      rate=1000*(ahead-first.ahead)/(now-first.now)
+    if(rate===undefined)return ahead>=1.2?1.2:4.2
+    // A quick swipe travels about four film seconds. Reserve more of that
+    // distance up front when the connection can barely replenish the film.
+    return Math.max(1.2,Math.min(4.2,7.2-2.7*rate))
+  }
+}
 
 // Pick a rendition once, before requesting any video. Do not replace the
 // current source in response to a momentary dip in frame rate or bandwidth.

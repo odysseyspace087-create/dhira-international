@@ -38,5 +38,22 @@ try{
     const header=Buffer.from(await r.arrayBuffer())
     assert.ok(header.includes('moov'),path+' should have a front-loaded index')
   }
-  console.log('Compression, cache headers, and 206 ranges for all four renditions passed at',base)
+  const segments=new Set(source.match(/static\/journey-[\w-]+\.m4s/g))
+  assert.equal(segments.size,40,'Expected two wide renditions of 20 fragments each')
+  for(const variant of ['wide','wide-540']){
+    const parts=Array.from({length:20},(_,i)=>{
+      const path=[...segments].find(name=>name.startsWith('static/journey-'+variant+'-'+i+'-'))
+      assert.ok(path,'Missing '+variant+' segment '+i)
+      return path
+    })
+    // Segment zero must initialize a decoder without a separate init request.
+    const r=await get(parts[0])
+    assert.equal(r.status,200,parts[0])
+    assert.match(r.headers.get('cache-control')||'',/max-age=31536000,\s*immutable/)
+    const data=Buffer.from(await r.arrayBuffer())
+    const init=data.indexOf('moov'),fragment=data.indexOf('moof')
+    assert.equal(data.toString('ascii',4,8),'ftyp')
+    assert.ok(init>0&&fragment>init&&data.indexOf('mdat')>fragment,parts[0]+' initialization and fragment')
+  }
+  console.log('Compression, caching, four MP4 ranges and both wide fragment sets passed at',base)
 }finally{local?.close()}

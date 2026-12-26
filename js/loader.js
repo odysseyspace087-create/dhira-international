@@ -22,7 +22,8 @@ export function createLoader(useStill){
     for(const node of content)node.inert=false
   }
   function progress(fraction){
-    const value=Math.min(100,Math.floor(fraction*100))
+    // Re-estimating bandwidth may increase the target partway through.
+    const value=fraction===0?0:Math.max(previous||0,Math.min(100,Math.floor(fraction*100)))
     if(value===previous)return
     previous=value
     ring.style.strokeDashoffset=100-value

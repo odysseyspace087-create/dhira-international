@@ -2,7 +2,8 @@ import { gsap } from 'gsap/gsap-core'
 import { decorate, labelMap } from './decor'
 import { makeEnquiry } from './enquiry'
 import { createLoader } from './loader'
-import { media, compactFilm } from './media'
+import { media, compactFilm, openingBuffer, streamFor } from './media'
+import { startStream } from './stream'
 
 // CSS already pins the stage. Only GSAP's numeric playhead tween is needed.
 gsap.config({autoSleep:20})
@@ -196,8 +197,8 @@ function jumpTo(seconds){
   playhead.time=seconds
   seek(true)
 }
-// Preload a contiguous opening, then let the browser buffer the rest and
-// use byte ranges for arbitrary seeks. Some mobile browsers suspend preload.
+let bufferTarget,stopStream
+// Measure only the range containing the frame we will actually show.
 function checkBuffer(){
   if(!loader.active||still||!video.hasAttribute('src'))return
   const ranges=video.buffered
@@ -207,14 +208,18 @@ function checkBuffer(){
     if(ranges.start(i)<=origin+.01&&ranges.end(i)>origin)
       ahead=ranges.end(i)-origin
   }
-  const target=Math.min(1.2,duration-origin)
-  if(!window.embeddedFilm&&target>0)loader.progress(ahead/target)
+  const target=Math.min(bufferTarget(ahead,performance.now()),duration-origin)
+  if(!window.embeddedFilm&&target>0)loader.progress(Math.min(.99,ahead/target))
   if(warming||video.seeking||requestedFrame<0||video.readyState<2)return
-  if(ahead>=target||video.networkState===video.NETWORK_IDLE||location.protocol==='file:'||window.embeddedFilm)
+  // Native mobile players may cap preload. A MediaSource can be idle
+  // between chunks even while the next fetch is running.
+  if(ahead+.001>=target||(!stopStream&&video.networkState===video.NETWORK_IDLE)||location.protocol==='file:'||window.embeddedFilm)
     loader.ready()
 }
 video.addEventListener('progress',checkBuffer)
 video.addEventListener('suspend',checkBuffer)
+video.addEventListener('canplay',checkBuffer)
+video.addEventListener('waiting',()=>{seekStart=0})
 function onFrame(){
   if(still||playing||video.seeking||video.readyState<2)return
   if(seekStart){
@@ -241,7 +246,10 @@ function failFilm(){
   configure()
   if(location.hash==='#markets')go('#markets',true,false)
 }
-video.addEventListener('error',failFilm)
+video.addEventListener('error',()=>{
+  if(stopStream&&video.error)retryNative()
+  else failFilm()
+})
 
 // Guided playback uses the native decoder as the clock. Wheel, touch and
 // keyboard input hand control back to the scroll position immediately.
@@ -328,15 +336,38 @@ async function unpack(variant){
   return new Blob(parts,{type:'video/mp4'})
 }
 let currentVariant
-async function loadFilm(){
+function unloadFilm(){
+  stopStream?.()
+  stopStream=undefined
+  if(frameCallback!==undefined){
+    video.cancelVideoFrameCallback(frameCallback)
+    frameCallback=undefined
+  }
+  if(video.src.startsWith('blob:'))URL.revokeObjectURL(video.src)
+  video.removeAttribute('src')
+  video.load()
+  requestedFrame=-1
+  seekStart=0
+}
+function retryNative(){
+  if(!stopStream)return
+  pause()
+  unloadFilm()
+  loadFilm(true)
+}
+async function loadFilm(nativeOnly=false){
   if(still||video.hasAttribute('src'))return
   const variant=currentVariant
   warming=loader.active
   if(warming)loader.progress(0)
   if(!window.embeddedFilm){
-    video.src=media('journey-'+variant+(light?'-540':'')+'.mp4')
+    const name='journey-'+variant+(light?'-540':'')+'.mp4'
+    if(!nativeOnly)stopStream=startStream(video,streamFor(name),duration,checkBuffer,retryNative)
+    bufferTarget=openingBuffer(!!stopStream)
+    if(!stopStream)video.src=media(name)
     return
   }
+  bufferTarget=openingBuffer(false)
   playButton.disabled=true
   if(document.readyState==='loading')return
   offlineMovies[variant]??=unpack(variant)
@@ -360,20 +391,11 @@ function configure(){
     warming=false
     seekStart=meanSeek=0
     slowDecoder=false
-    if(frameCallback!==undefined){
-      video.cancelVideoFrameCallback(frameCallback)
-      frameCallback=undefined
-    }
     currentVariant=variant
     // During the intro the warm decoded frame replaces the network poster.
     // Keep the poster for still mode, deep links, and changes of orientation.
     if(still||(!loader.active&&!deferFilm))video.poster=window.embeddedFilm?.[variant]||media('journey-'+variant+'.webp')
-    if(video.hasAttribute('src')){
-      if(video.src.startsWith('blob:'))URL.revokeObjectURL(video.src)
-      video.removeAttribute('src')
-      video.load()
-      requestedFrame=-1
-    }
+    if(video.hasAttribute('src'))unloadFilm()
   }
   if(still){
     if(loader.active)loader.dismiss()
