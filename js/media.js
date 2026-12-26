@@ -29,6 +29,11 @@ export function compactFilm(){
   const pixels=Math.min(innerWidth,innerHeight)*devicePixelRatio
   if(cores<=2||memory<=2||(pixels<=540&&(cores<=4||memory<=4)))return true
   if(/(^|-)2g$|^3g$/.test(connection?.effectiveType))return true
+  // Fresh profiles may report a conservative default even on a fast
+  // connection. Confirm it against actual document latency before preload.
+  const nav=performance.getEntriesByType('navigation')[0]
+  if(connection?.downlink>0&&connection.downlink<2.4&&nav&&
+    nav.responseStart-nav.requestStart>=120&&(!nav.workerStart||connection.rtt>=150))return true
   // Use measured transfer speed only for non-trivial network samples. Exclude
   // connection setup and cached responses, and leave fast displays at 720p.
   const samples=performance.getEntriesByType('resource').filter(e=>

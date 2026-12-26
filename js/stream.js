@@ -8,7 +8,7 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
   const source=new MediaSource()
   const controller=new AbortController()
   const {signal}=controller
-  let buffer,pending=false
+  let buffer,pending=false,unavailable=-1
   const opening=new Map()
 
   // Bound a request that receives no response. Once headers arrive allow
@@ -19,7 +19,7 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
     signal.addEventListener('abort',cancel,{once:true})
     const timeout=setTimeout(cancel,3500)
     try{
-      const response=await fetch(urls[index],{signal:request.signal,priority:index===0?'high':'auto'})
+      const response=await fetch(urls[index],{signal:request.signal,priority:index===0?'high':'low'})
       clearTimeout(timeout)
       if(!response.ok)throw Error('Missing film segment')
       return await response.arrayBuffer()
@@ -46,14 +46,21 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
         if(ranges.start(j)<=middle&&middle<ranges.end(j))cached=true
       }
       if(cached)continue
+      // A failed speculative fetch must not replace a working, buffered
+      // film. Retry on demand as the playhead approaches that segment.
+      if(i===unavailable&&i>first+1)return
       pending=true
       try{
         const data=await (opening.get(i)??download(i))
         opening.delete(i)
         if(!data)throw Error('Opening segment unavailable')
         if(!signal.aborted)buffer.appendBuffer(data)
+        if(i===unavailable)unavailable=-1
       }catch{
-        if(!signal.aborted)onFailure()
+        if(!signal.aborted){
+          if(i===0||i<=Math.floor(video.currentTime/seconds)+1||loader.active)onFailure()
+          else unavailable=i
+        }
       }finally{pending=false}
       return
     }
@@ -67,7 +74,7 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
       buffer.addEventListener('updateend',()=>{onBuffer();fill()},{signal})
       // Queue the opening together so high RTT isn't paid once per part.
       // Keep append order independent of the order HTTP responses arrive.
-      if(!document.hidden&&location.hash!=='#markets'){
+      if(!document.hidden&&location.hash!=='#markets'&&window.dhiraCompact){
         let received=0
         for(let i=0;i<6;i++){
           const part=download(i).then(data=>{

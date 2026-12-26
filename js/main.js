@@ -22,7 +22,7 @@ const last=stops.length-1
 const duration=24, fps=30
 let active=0,still=false,failed=false,playing=false,frameId
 let deferFilm=['#spices','#about','#quote'].includes(location.hash)
-const light=compactFilm()
+const light=window.dhiraCompact??compactFilm()
 const loader=createLoader(failFilm)
 function prepareStaticMap(){
   if(standalone.querySelector('.story'))return

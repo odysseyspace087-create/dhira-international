@@ -74,6 +74,12 @@ if (web) {
     .filter(name=>name.startsWith('journey-')&&!name.endsWith('.m4s')||products.includes(basename(name,'.webp')))
     .map(name=>[name,urls[name]]))
   manifest.streams=streams
+  const openings=Object.fromEntries(Object.entries(streams).map(([name,{codec,urls}])=>[
+    name.slice('journey-'.length,-4),{codec,urls:urls.slice(0,name.endsWith('-540.mp4')?6:1)}
+  ]))
+  const head=await build({...shared,entryPoints:['js/preload.js'],format:'iife',write:false,legalComments:'inline',
+    define:{__OPENINGS__:JSON.stringify(openings)}})
+  html=html.replace('</head>',()=>'<script>'+head.outputFiles[0].text+'</script></head>')
   const result=await build({...shared,format:'esm',splitting:true,outdir:out,
     metafile:true,entryNames:'script-[hash]',chunkNames:'[name]-[hash]',
     define:{__MEDIA_JSON__:JSON.stringify(JSON.stringify(manifest))}})
