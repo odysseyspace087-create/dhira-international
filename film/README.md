@@ -12,6 +12,8 @@ Open [the website](../index.html) to see the two background cuts with the captio
 | Dhira-Background-Portrait.mp4 and .webp | 720 × 1280 film and poster for narrower screens |
 | Dhira-Scroll-Wide.mp4 | 1280 × 720 website copy |
 | Dhira-Scroll-Portrait.mp4 | 720 × 1280 website copy |
+| Dhira-Scroll-Wide-540.mp4 | 960 × 540 constrained-device copy |
+| Dhira-Scroll-Portrait-540.mp4 | 540 × 960 constrained-device copy |
 
 The background masters have a keyframe every 15 frames. The website copies use a keyframe every six frames and avoid B-frames to reduce decoding work while scrolling. Both have a front-loaded MP4 index for seeking. The website fills the viewport with the matching background cut and stops on the market map.
 
@@ -53,9 +55,10 @@ $env:H = "1280"
 node film/render.mjs
 node film/encode.mjs
 node film/optimize.mjs
+node film/optimize.mjs --compact
 node film/check.mjs
 ```
 
-To rebuild only the website backgrounds, render the wide and portrait passes and run `node film/encode.mjs wide` and `node film/encode.mjs portrait`. Run `node film/optimize.mjs` to prepare both scrolling copies from those masters, then `npm run build` to refresh the web copies and standalone preview.
+To rebuild only the website backgrounds, render the wide and portrait passes and run `node film/encode.mjs wide` and `node film/encode.mjs portrait`. Run `node film/optimize.mjs` and `node film/optimize.mjs --compact` to encode all four scrolling copies from the masters. Run `npm run build` to refresh the local copies and standalone preview.
 
 For previews, set PASS to a new folder name and set TIMES to a comma-separated list of seconds. Clear TIMES before rendering the full film. Without REDO the renderer resumes from missing frames. The renderer adapts the site's packing, vessel, ocean and shipping modules in memory. It never writes into the website source or build.

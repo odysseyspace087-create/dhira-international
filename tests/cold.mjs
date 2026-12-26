@@ -20,7 +20,10 @@ try{
     },true)
   })
   await page.goto(url,{waitUntil:'domcontentloaded'})
-  await page.waitForFunction(()=>document.querySelector('.film video')?.readyState>=2)
+  await page.waitForFunction(()=>{
+    const video=document.querySelector('.film video')
+    return !document.documentElement.classList.contains('film-loading')&&video?.readyState>=2&&!video.seeking
+  })
   await page.evaluate(async()=>{
     const v=document.querySelector('.film video'),journey=document.querySelector('.journey')
     const span=journey.offsetHeight-journey.querySelector('.stage').offsetHeight

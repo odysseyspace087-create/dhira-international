@@ -8,7 +8,10 @@ try{
   const page=await browser.newPage({viewport:{width:1366,height:768}})
   page.on('console',m=>{if(m.type()!=='debug')console.log(m.text().slice(0,200))})
   await page.goto(url)
-  await page.waitForFunction(()=>document.querySelector('.journey video')?.readyState>=2)
+  await page.waitForFunction(()=>{
+    const video=document.querySelector('.journey video')
+    return !document.documentElement.classList.contains('film-loading')&&video?.readyState>=2&&!video.seeking
+  })
   assert.deepEqual(await page.locator('.journey video').evaluate(v=>[v.videoWidth,v.videoHeight]),[1280,720])
   console.table(await page.evaluate(async()=>{
     const video=document.querySelector('.journey video')

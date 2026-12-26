@@ -15,9 +15,11 @@ function run(args){
 
 // Keep the original background renders for editing. Use short, closed groups
 // of six frames without reordered pictures to make frequent MP4 seeks cheap.
-for(const [variant,width,crf] of [['Wide',1280,24],['Portrait',720,26]]){
+const compact=process.argv.includes('--compact')
+const formats=compact?[['Wide',960,25],['Portrait',540,26]]:[['Wide',1280,24],['Portrait',720,26]]
+for(const [variant,width,crf] of formats){
   const input='output/Dhira-Background-'+variant+'.mp4'
-  const output='output/Dhira-Scroll-'+variant+'.mp4'
+  const output='output/Dhira-Scroll-'+variant+(compact?'-540':'')+'.mp4'
   run(['-y','-i',input,'-an','-vf','scale='+width+':-2:flags=lanczos',
     '-c:v','libx264','-preset','slow','-threads','5','-pix_fmt','yuv420p','-crf',String(crf),
     '-g','6','-bf','0','-refs','1','-sc_threshold','0','-movflags','+faststart',output])

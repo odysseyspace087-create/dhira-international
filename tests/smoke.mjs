@@ -30,7 +30,8 @@ async function checkFilm(page){
   // Wait out the asynchronous source swap when crossing the aspect breakpoint.
   await page.waitForFunction(([q,w,h])=>{
     const video=document.querySelector(q)
-    return video instanceof HTMLVideoElement && video.readyState>=2 &&
+    return !document.documentElement.classList.contains('film-loading') &&
+      video instanceof HTMLVideoElement && video.readyState>=2 && !video.seeking &&
       video.videoWidth===w && video.videoHeight===h
   },[videoSelector,...size],{timeout:10000})
   const [w,h,seconds]=await page.locator(videoSelector).evaluate(v=>[v.videoWidth,v.videoHeight,v.duration])

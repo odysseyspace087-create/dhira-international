@@ -1,10 +1,11 @@
-import { gsap } from 'gsap'
-import { ScrollTrigger } from 'gsap/ScrollTrigger'
+import { gsap } from 'gsap/gsap-core'
 import { decorate, labelMap } from './decor'
 import { makeEnquiry } from './enquiry'
+import { createLoader } from './loader'
+import { media, compactFilm } from './media'
 
-gsap.registerPlugin(ScrollTrigger)
-ScrollTrigger.config({ignoreMobileResize:true})
+// CSS already pins the stage. Only GSAP's numeric playhead tween is needed.
+gsap.config({autoSleep:20})
 const $=s=>document.querySelector(s)
 const all=s=>[...document.querySelectorAll(s)]
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
@@ -18,7 +19,10 @@ const starts=stories.map(s=>Number(s.dataset.start))
 const stops=stories.map(s=>Number(s.dataset.stop))
 const last=stops.length-1
 const duration=24, fps=30
-let active=0,still=false,failed=false,trigger,playing=false,frameId
+let active=0,still=false,failed=false,playing=false,frameId
+let deferFilm=['#spices','#about','#quote'].includes(location.hash)
+const light=compactFilm()
+const loader=createLoader(failFilm)
 function prepareStaticMap(){
   if(standalone.querySelector('.story'))return
   decorate()
@@ -31,14 +35,17 @@ function prepareStaticMap(){
 }
 $('#year').textContent=new Date().getFullYear()
 
-function stageTop(){return journey.offsetTop}
-function positionAt(seconds){return stageTop()+seconds/duration*(journey.offsetHeight-stage.offsetHeight)}
+function positionAt(seconds){return start+seconds/duration*span}
 function target(n){return positionAt(stops[n])}
 function scrollToY(y,instant=false){
   window.scrollTo({top:Math.max(0,y), behavior:instant||reduced.matches?'instant':'smooth'})
 }
 function go(hash,instant=false,record=true) {
   if(!$(hash)) return
+  if((hash==='#home'||hash==='#markets')&&deferFilm){
+    deferFilm=false
+    loadFilm()
+  }
   pause()
   toggleMenu(false)
   const top = hash==='#home'?0:hash==='#markets'&&!still?target(last):
@@ -47,6 +54,7 @@ function go(hash,instant=false,record=true) {
   scrollToY(top,instant)
 }
 function toggleMenu(open){
+  if(nav.classList.contains('visible')===open)return
   nav.classList.toggle('visible',open)
   menu.setAttribute('aria-expanded',open)
   menu.setAttribute('aria-label',open?'Close menu':'Open menu')
@@ -68,20 +76,35 @@ document.addEventListener('click',e=>{
 addEventListener('popstate',()=>go(location.hash||'#home',true,false))
 const links=all('#nav a')
 const blocks=[$('#spices'),$('#about'),$('#quote')]
-let currentLink
-function navigation(){
-  // The rest of the page is below the fold for the entire pinned sequence.
-  // Avoid forcing layout and rewriting navigation on every scroll event.
-  let current=active===last?'#markets':'#home'
-  if(trigger&&scrollY<=trigger.end){
-    if(currentLink===current&&bar.classList.contains('over-film'))return
-    bar.classList.add('over-film')
-  }else{
-    const height=bar.offsetHeight,marker=height+Math.min(innerHeight*.36,250)
-    if(still&&standalone.getBoundingClientRect().top<marker)current='#markets'
-    for(const b of blocks)if(b.getBoundingClientRect().top<marker)current='#'+b.id
-    bar.classList.toggle('over-film',journey.getBoundingClientRect().bottom>=Math.max(height*1.8,innerHeight*.2))
+let currentLink,start=0,span=0,progress=0,overEnd=0,marketTop=0
+let thresholds=[]
+function progressAt(y){return span?Math.min(1,Math.max(0,(y-start)/span)):0}
+
+// Read section geometry together on layout changes. No section measurements
+// or forced layout inside the scroll handler, including below the film.
+function measure(){
+  const oldSpan=span
+  start=journey.offsetTop
+  span=journey.offsetHeight-stage.offsetHeight
+  const barHeight=bar.offsetHeight
+  const marker=barHeight+Math.min(innerHeight*.36,250)
+  const y=scrollY
+  marketTop=standalone.getBoundingClientRect().top+y-marker
+  thresholds=blocks.map(b=>b.getBoundingClientRect().top+y-marker)
+  overEnd=start+journey.offsetHeight-Math.max(barHeight*1.8,innerHeight*.2)
+  if(!still&&span!==oldSpan&&!playing){
+    progress=progressAt(y)
+    jumpTo(progress*duration)
   }
+  navigation(y)
+}
+function navigation(y=scrollY){
+  let current=active===last?'#markets':'#home'
+  if(still||y>start+span){
+    if(still&&y>marketTop)current='#markets'
+    for(let i=0;i<blocks.length;i++)if(y>thresholds[i])current='#'+blocks[i].id
+  }
+  bar.classList.toggle('over-film',y<=overEnd)
   if(currentLink===current)return
   currentLink=current
   for (const link of links) {
@@ -89,7 +112,21 @@ function navigation(){
     else link.removeAttribute('aria-current')
   }
 }
-addEventListener('scroll',navigation,{passive:true})
+function onScroll(){
+  if(document.hidden)return
+  const y=scrollY
+  navigation(y)
+  if(still)return
+  if(deferFilm&&y<=start+span+innerHeight*.5){
+    deferFilm=false
+    loadFilm()
+  }
+  const next=progressAt(y)
+  if(next===progress)return
+  progress=next
+  if(!playing)scrub(next*duration,scrub.tween.paused()?playhead.time:undefined)
+}
+addEventListener('scroll',onScroll,{passive:true})
 
 function selectScene(n){
   pause()
@@ -105,12 +142,12 @@ function present(seconds){
   let index=last
   while(index>0 && seconds<starts[index])index--
   if (index!==active){
+    stories[active].inert=true
+    stories[active].classList.remove('current')
     active=index
     stage.classList.toggle('markets',active===last)
-    stories.forEach((story,i)=>{
-      story.inert=i!==active
-      story.classList.toggle('current',i===active)
-    })
+    stories[active].inert=false
+    stories[active].classList.add('current')
     $('.scroll-caption').textContent=active===last?'Explore spices':'Scroll to explore'
     navigation()
   }
@@ -120,7 +157,8 @@ function present(seconds){
 // One outstanding seek at a time. A quick change of direction replaces the
 // target without cancelling the frame that is already being decoded.
 const playhead={time:0}
-let requestedFrame=-1,frameCallback
+let requestedFrame=-1,frameCallback,warming=false
+let seekStart=0,meanSeek=0,slowDecoder=false
 function watchFrame(){
   if(!video.requestVideoFrameCallback||frameCallback!==undefined)return
   frameCallback=video.requestVideoFrameCallback((_,frame)=>{
@@ -130,9 +168,17 @@ function watchFrame(){
     if(video.seeking||Math.round(frame.mediaTime*fps)!==requestedFrame)watchFrame()
   })
 }
-function seek(){
-  if(still||playing||video.readyState<1||video.seeking)return
-  const frame=Math.min(duration*fps-1,Math.max(0,Math.floor(playhead.time*fps)))
+function seek(settled=false){
+  if(still||playing||warming||document.hidden||video.readyState<1)return
+  let frame=Math.min(duration*fps-1,Math.max(0,Math.floor(playhead.time*fps)))
+  // Leave a normal seek alone. A fling ending far from an unbuffered seek
+  // can redirect it once, instead of issuing a new range request every tick.
+  if(video.seeking&&(!settled||Math.abs(frame-requestedFrame)<fps))return
+  // A slow decoder can land on a nearby keyframe during fast travel. Always
+  // resolve to the exact 30 fps target on the final update.
+  if(slowDecoder&&!settled&&Math.abs(frame-requestedFrame)>9&&scrub.tween.isActive()){
+    frame=Math.floor(frame/6)*6
+  }
   if(frame===requestedFrame)return
   requestedFrame=frame
   // Aim just inside the frame to avoid rounding down to its predecessor.
@@ -140,28 +186,62 @@ function seek(){
   if(Math.abs(video.currentTime-seconds)<.001)present(video.currentTime)
   else{
     watchFrame()
+    seekStart=performance.now()
     video.currentTime=seconds
   }
 }
-const scrub=gsap.quickTo(playhead,'time',{duration:.22,ease:'power2.out',onUpdate:seek})
+const scrub=gsap.quickTo(playhead,'time',{duration:.22,ease:'power2.out',onUpdate:seek,onComplete:()=>seek(true)})
 function jumpTo(seconds){
   scrub.tween.pause()
   playhead.time=seconds
-  seek()
+  seek(true)
 }
+// Preload a contiguous opening, then let the browser buffer the rest and
+// use byte ranges for arbitrary seeks. Some mobile browsers suspend preload.
+function checkBuffer(){
+  if(!loader.active||still||!video.hasAttribute('src'))return
+  const ranges=video.buffered
+  const origin=warming?playhead.time:video.currentTime
+  let ahead=0
+  for(let i=0;i<ranges.length;i++){
+    if(ranges.start(i)<=origin+.01&&ranges.end(i)>origin)
+      ahead=ranges.end(i)-origin
+  }
+  const target=Math.min(1.2,duration-origin)
+  if(!window.embeddedFilm&&target>0)loader.progress(ahead/target)
+  if(warming||video.seeking||requestedFrame<0||video.readyState<2)return
+  if(ahead>=target||video.networkState===video.NETWORK_IDLE||location.protocol==='file:'||window.embeddedFilm)
+    loader.ready()
+}
+video.addEventListener('progress',checkBuffer)
+video.addEventListener('suspend',checkBuffer)
 function onFrame(){
-  if(still||playing||video.seeking)return
+  if(still||playing||video.seeking||video.readyState<2)return
+  if(seekStart){
+    meanSeek=.8*meanSeek+.2*Math.min(100,performance.now()-seekStart)
+    if(meanSeek>31)slowDecoder=true
+    else if(meanSeek<17)slowDecoder=false
+    seekStart=0
+  }
+  warming=false
   if(!video.requestVideoFrameCallback||requestedFrame===0)present(video.currentTime)
   seek()
+  checkBuffer()
 }
-video.addEventListener('loadedmetadata',seek)
+video.addEventListener('loadedmetadata',()=>{
+  // Decode through the first group of six frames behind the compass. onFrame
+  // then seeks back to the actual scroll position before revealing the film.
+  if(warming)video.currentTime=5.15/fps
+  else seek()
+})
 video.addEventListener('loadeddata',onFrame)
 video.addEventListener('seeked',onFrame)
-video.addEventListener('error',()=>{
+function failFilm(){
   failed=true
   configure()
   if(location.hash==='#markets')go('#markets',true,false)
-})
+}
+video.addEventListener('error',failFilm)
 
 // Guided playback uses the native decoder as the clock. Wheel, touch and
 // keyboard input hand control back to the scroll position immediately.
@@ -169,7 +249,8 @@ function pause(){
   if(!playing)return
   playing=false
   video.pause()
-  cancelAnimationFrame(frameId)
+  if(video.cancelVideoFrameCallback)video.cancelVideoFrameCallback(frameId)
+  else cancelAnimationFrame(frameId)
   playhead.time=video.currentTime
   requestedFrame=-1
   playButton.setAttribute('aria-pressed','false')
@@ -177,18 +258,19 @@ function pause(){
   // A wheel movement can reach the compositor before its event pauses Play.
   // Reconcile it even if ScrollTrigger already saw this position during play.
   requestAnimationFrame(()=>{
-    if(!trigger||playing||still)return
-    const seconds=duration*Math.min(1,Math.max(0,(scrollY-trigger.start)/(trigger.end-trigger.start)))
+    if(playing||still||document.hidden)return
+    const seconds=duration*progressAt(scrollY)
     if(Math.abs(seconds-playhead.time)>1/fps)scrub(seconds,playhead.time)
   })
 }
-function followFilm(){
+function followFilm(_,frame){
   if(!playing)return
   if(!video.seeking){
-    present(video.currentTime)
-    scrollToY(trigger.start+video.currentTime/duration*(trigger.end-trigger.start),true)
+    const time=frame?.mediaTime??video.currentTime
+    present(time)
+    scrollToY(positionAt(time),true)
   }
-  frameId=requestAnimationFrame(followFilm)
+  frameId=video.requestVideoFrameCallback?.(followFilm)??requestAnimationFrame(followFilm)
 }
 playButton.onclick=()=>{
   if(playing){pause();return}
@@ -210,7 +292,16 @@ addEventListener('wheel',pause,{passive:true})
 addEventListener('pointerdown',e=>{if(!playButton.contains(e.target))pause()},{passive:true})
 addEventListener('touchmove',pause,{passive:true})
 addEventListener('keydown',e=>{if(!playButton.contains(e.target)||!['Enter',' '].includes(e.key))pause()})
-document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){
+    pause()
+    scrub.tween.pause()
+  }else if(!still){
+    progress=progressAt(scrollY)
+    jumpTo(progress*duration)
+    checkBuffer()
+  }
+})
 
 // Only the single-file preview requires unpacking. Cache the small MP4 in
 // place of its encoded text so rotating the screen never decodes it twice.
@@ -218,7 +309,8 @@ const offlineMovies={}
 async function unpack(variant){
   const parts=[]
   let start=performance.now()
-  for(const node of all('script[data-film="'+variant+'"]')){
+  const nodes=all('script[data-film="'+variant+'"]')
+  for(const node of nodes){
     if(Uint8Array.fromBase64)parts.push(Uint8Array.fromBase64(node.textContent))
     else{
       const binary=atob(node.textContent)
@@ -227,6 +319,7 @@ async function unpack(variant){
       parts.push(bytes)
     }
     node.remove()
+    if(loader.active&&currentVariant===variant)loader.progress(parts.length/nodes.length)
     if(performance.now()-start>8){
       await new Promise(resolve=>setTimeout(resolve,0))
       start=performance.now()
@@ -237,36 +330,44 @@ async function unpack(variant){
 let currentVariant
 async function loadFilm(){
   if(still||video.hasAttribute('src'))return
+  const variant=currentVariant
+  warming=loader.active
+  if(warming)loader.progress(0)
   if(!window.embeddedFilm){
-    video.src='assets/web/journey-'+currentVariant+'.mp4'
+    video.src=media('journey-'+variant+(light?'-540':'')+'.mp4')
     return
   }
   playButton.disabled=true
   if(document.readyState==='loading')return
-  const variant=currentVariant
   offlineMovies[variant]??=unpack(variant)
-  const blob=await offlineMovies[variant]
+  const blob=await offlineMovies[variant].catch(()=>null)
   if(still||variant!==currentVariant||video.hasAttribute('src'))return
+  if(!blob?.size)return failFilm()
   video.src=URL.createObjectURL(blob)
   playButton.disabled=false
 }
-if(window.embeddedFilm)document.addEventListener('DOMContentLoaded',loadFilm,{once:true})
+if(window.embeddedFilm)document.addEventListener('DOMContentLoaded',()=>{
+  if(!deferFilm)loadFilm()
+},{once:true})
 function configure(){
   const variant=wide.matches?'wide':'portrait'
-  const progress=trigger?.progress
+  const previous=still?0:progress
   pause()
-  trigger?.kill()
-  trigger=undefined
   scrub.tween.pause()
   still=failed||reduced.matches||compact.matches||!!navigator.connection?.saveData
   document.documentElement.classList.toggle('still',still)
   if(still||currentVariant!==variant){
+    warming=false
+    seekStart=meanSeek=0
+    slowDecoder=false
     if(frameCallback!==undefined){
       video.cancelVideoFrameCallback(frameCallback)
       frameCallback=undefined
     }
     currentVariant=variant
-    video.poster=window.embeddedFilm?.[variant]||'assets/web/journey-'+variant+'.webp'
+    // During the intro the warm decoded frame replaces the network poster.
+    // Keep the poster for still mode, deep links, and changes of orientation.
+    if(still||(!loader.active&&!deferFilm))video.poster=window.embeddedFilm?.[variant]||media('journey-'+variant+'.webp')
     if(video.hasAttribute('src')){
       if(video.src.startsWith('blob:'))URL.revokeObjectURL(video.src)
       video.removeAttribute('src')
@@ -275,30 +376,24 @@ function configure(){
     }
   }
   if(still){
+    if(loader.active)loader.dismiss()
     prepareStaticMap()
     present(0)
+    measure()
   }else{
-    loadFilm()
-    if(progress>0&&progress<1)scrollToY(positionAt(progress*duration),true)
-    trigger=ScrollTrigger.create({
-      trigger:journey,
-      start:stageTop,
-      end:()=>positionAt(duration),
-      onUpdate:self=>{
-        // After native play or a resize, resume at the displayed time, even
-        // if the last scroll tween finished several chapters earlier.
-        if(!playing)scrub(self.progress*duration,scrub.tween.paused()?playhead.time:undefined)
-      },
-      onRefresh:self=>{if(!playing)jumpTo(self.progress*duration)}
-    })
-    jumpTo(trigger.progress*duration)
+    if(!deferFilm)loadFilm()
+    measure()
+    if(previous>0&&previous<1)scrollToY(positionAt(previous*duration),true)
+    progress=progressAt(scrollY)
+    jumpTo(progress*duration)
   }
-  navigation()
 }
 reduced.addEventListener('change',configure)
 wide.addEventListener('change',configure)
 compact.addEventListener('change',configure)
 configure()
+const layout=new ResizeObserver(measure)
+for(const el of [journey,stage,bar,standalone,...blocks])layout.observe(el)
 addEventListener('load',()=>{
   if(['#home','#spices','#quote','#about','#markets'].includes(location.hash))go(location.hash,true,false)
 })

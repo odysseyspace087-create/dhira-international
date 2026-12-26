@@ -12,7 +12,10 @@ try{
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
   await page.goto(url)
-  await page.waitForFunction(()=>document.querySelector('.journey video')?.readyState>=2)
+  await page.waitForFunction(()=>{
+    const video=document.querySelector('.journey video')
+    return !document.documentElement.classList.contains('film-loading')&&video?.readyState>=2&&!video.seeking
+  })
   assert.deepEqual(await page.locator('.journey video').evaluate(v=>[v.videoWidth,v.videoHeight]),[1280,720])
   const started=Date.now()
   await page.locator('.play-journey').click()

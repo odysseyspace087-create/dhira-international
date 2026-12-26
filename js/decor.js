@@ -1,16 +1,19 @@
-import { land } from './geography'
 import { markets, origin } from './content'
 
 const rad = Math.PI / 180
 const star = '<path d="M0 -9L2 -2L8 0L2 2L0 9L-2 2L-8 0L-2 -2Z" fill="currentColor" stroke="none"/>'
 export function decorate() {
   const dial = document.querySelector('.dial')
-  let ticks = ''
+  // Keep the two stroke weights in separate paths instead of 176 SVG nodes.
+  let majorTicks = '', minorTicks = ''
   for (let n=0; n<180; n++) {
     if (n%45 === 0) continue
-    const major = n%5===0
-    ticks += '<path transform="rotate('+n*2+' 300 300)" d="M300 38v'+(major?11:5)+'" stroke-width="'+(major?1:.65)+'" opacity="'+(major?.85:.64)+'"/>'
+    const x = Math.sin(n*2*rad), y = -Math.cos(n*2*rad)
+    const start = 'M'+(300+262*x)+','+(300+262*y)
+    if (n%5 === 0) majorTicks += start+'l'+(-11*x)+','+(-11*y)
+    else minorTicks += start+'l'+(-5*x)+','+(-5*y)
   }
+  const ticks = '<path d="'+majorTicks+'" stroke-width="1" opacity=".85"/><path d="'+minorTicks+'" stroke-width=".65" opacity=".64"/>'
   const cardinals = ['N','E','S','W'].map((v,i) => {
     const x=300 + 284*Math.sin(i*90*rad),y=300 - 284*Math.cos(i*90*rad)
     return '<text x="'+x+'" y="'+(y+6)+'">'+v+'</text><g transform="rotate('+i*90+' 300 300) translate(300 36)">'+star+'</g>'
@@ -40,9 +43,15 @@ export function labelMap(parent) {
     return span
   })
   const xy = p => [500+p[0]*1000,500-p[1]*1000]
-  const coast = land.map(ring=>'M'+ring.map(p=>xy(project(...p)).join(',')).join('L')+'Z').join(' ')
   const dots = points.map(p=>'<circle cx="'+xy(p)[0]+'" cy="'+xy(p)[1]+'" r="10" fill="#870e28" stroke="#fff" stroke-width="4"/>').join('')
   const arcs = routes.map(path=>'<path class="route" d="M'+path.map(xy).join(' L')+'" fill="none" stroke-linejoin="round" stroke="#ab7621" stroke-width="4"/>').join('')
-  parent.querySelector('.static-map').innerHTML='<svg viewBox="0 0 1000 1000"><path fill="#e4d1ad" stroke="#bb9356" stroke-width="1" d="'+coast+'"/>'+arcs+dots+'</svg>'
+  const map = parent.querySelector('.static-map')
+  map.innerHTML='<svg viewBox="0 0 1000 1000"><path fill="#e4d1ad" stroke="#bb9356" stroke-width="1"/>'+arcs+dots+'</svg>'
+  const coastline = map.querySelector('path')
+  // Keep routes and market controls usable even if the coastline cannot load.
+  import('./geography.js').then(({land})=>{
+    const coast = land.map(ring=>'M'+ring.map(p=>xy(project(...p)).join(',')).join('L')+'Z').join(' ')
+    coastline.setAttribute('d',coast)
+  },()=>{})
   return labels
 }

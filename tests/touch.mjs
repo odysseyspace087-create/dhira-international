@@ -11,7 +11,10 @@ try{
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
   await page.goto(url)
-  await page.waitForFunction(()=>document.querySelector('.journey video').readyState>=2)
+  await page.waitForFunction(()=>{
+    const video=document.querySelector('.journey video')
+    return !document.documentElement.classList.contains('film-loading')&&video?.readyState>=2&&!video.seeking
+  })
   assert.deepEqual(await page.locator('.journey video').evaluate(v=>[v.videoWidth,v.videoHeight]),[720,1280])
   async function drag(y,delta){
     const send=(type,pos)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:pos?[{x:194,y:pos}]:[]})

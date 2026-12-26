@@ -1,39 +1,81 @@
-import { build } from 'esbuild'
+import { build, transform } from 'esbuild'
 import sharp from 'sharp'
-import { mkdir, copyFile, writeFile, readFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { basename, extname } from 'node:path'
+import { mkdir, writeFile, readFile, readdir, unlink } from 'node:fs/promises'
 
 const web = process.argv.includes('--web')
-const output = web ? 'dist/' : ''
-const media = output + 'assets/web'
-await mkdir(media, { recursive: true })
+const media = 'assets/web'
+const out = web ? 'dist/static' : media
+await mkdir(out, { recursive: true })
+const urls={}
+const emitted=new Set()
+async function publish(name,data){
+  let file=name
+  if(web){
+    const hash=createHash('sha256').update(data).digest('hex').slice(0,16)
+    const ext=extname(name)
+    file=basename(name,ext)+'-'+hash+ext
+    urls[name]='static/'+file
+    emitted.add(file)
+  }
+  await writeFile(out+'/'+file,data)
+}
 const products = ['chilli', 'turmeric', 'cumin', 'pepper', 'coriander', 'cardamom']
-await Promise.all(products.map((id, i) =>
-  sharp('assets/catalogue.png')
+await Promise.all(products.map(async(id, i) =>
+  publish(id+'.webp',await sharp('assets/catalogue.png')
     .extract({ left: i % 3 * 512 + 6, top: Math.floor(i / 3) * 512 + 6, width: 500, height: 500 })
-    .webp({quality: 88}).toFile(media + '/' + id + '.webp')
+    .webp({quality: 88}).toBuffer())
 ))
 const variants=['Wide','Portrait']
 for(const variant of variants){
-  const target=media+'/journey-'+variant.toLowerCase()
-  await copyFile('film/output/Dhira-Scroll-'+variant+'.mp4',target+'.mp4')
-  await copyFile('film/output/Dhira-Background-'+variant+'.webp',target+'.webp')
+  const target='journey-'+variant.toLowerCase()
+  for(const suffix of ['','-540']){
+    await publish(target+suffix+'.mp4',await readFile('film/output/Dhira-Scroll-'+variant+suffix+'.mp4'))
+  }
+  await publish(target+'.webp',await readFile('film/output/Dhira-Background-'+variant+'.webp'))
 }
-await sharp('assets/harvest-source.png').resize(1280).webp({quality: 83}).toFile(media + '/harvest.webp')
-await copyFile('node_modules/three/LICENSE',media+'/three-license.txt')
+await publish('harvest.webp',await sharp('assets/harvest-source.png').resize(1280).webp({quality: 83}).toBuffer())
+await publish('three-license.txt',await readFile('node_modules/three/LICENSE'))
 for (const [font, style] of [['eb-garamond','normal'],['eb-garamond','italic'],['manrope','normal']]) {
   const origin = 'node_modules/@fontsource-variable/' + font
-  await copyFile(origin+'/files/'+font+'-latin-wght-'+style+'.woff2', media+'/'+font+'-'+style+'.woff2')
-  await copyFile(origin+'/LICENSE', media+'/'+font+'-license.txt')
+  await publish(font+'-'+style+'.woff2',await readFile(origin+'/files/'+font+'-latin-wght-'+style+'.woff2'))
+  await publish(font+'-license.txt',await readFile(origin+'/LICENSE'))
 }
-const shared = { bundle:true, format:'iife', minify:true, target:'es2020', legalComments:'linked' }
-await build({ ...shared, entryPoints:['js/main.js'], outfile:output+'script.js' })
+const shared = { entryPoints:['js/main.js'],bundle:true,minify:true,target:'es2020',legalComments:'linked' }
 
 if (web) {
-  for (const file of ['index.html', 'styles.css', 'assets/dhira-logo.jpeg', 'assets/web/mark.svg']) {
-    await copyFile(file, output + file)
+  await publish('dhira-logo.jpeg',await readFile('assets/dhira-logo.jpeg'))
+  await publish('mark.svg',await readFile(media+'/mark.svg'))
+  let html=await readFile('index.html','utf8')
+  let css=await readFile('styles.css','utf8')
+  for(const [name,url] of Object.entries(urls)){
+    const original=(name==='dhira-logo.jpeg'?'assets/':media+'/')+name
+    html=html.replaceAll(original,url)
+    css=css.replaceAll(original,basename(url))
+  }
+  await publish('styles.css',(await transform(css,{loader:'css',minify:true})).code)
+  // A stable inline lookup avoids a serial request for a shared manifest
+  // chunk. Only include media that the JS selects at runtime.
+  const manifest=Object.fromEntries(Object.keys(urls).sort()
+    .filter(name=>name.startsWith('journey-')||products.includes(basename(name,'.webp')))
+    .map(name=>[name,urls[name]]))
+  const result=await build({...shared,format:'esm',splitting:true,outdir:out,
+    metafile:true,entryNames:'script-[hash]',chunkNames:'[name]-[hash]',
+    define:{__MEDIA_JSON__:JSON.stringify(JSON.stringify(manifest))}})
+  const entries=Object.keys(result.metafile.outputs)
+  const entry=entries.find(file=>result.metafile.outputs[file].entryPoint==='js/main.js')
+  for(const file of entries)emitted.add(basename(file))
+  html=html.replace('href="styles.css"','href="'+urls['styles.css']+'"')
+    .replace('defer src="script.js"','type="module" src="static/'+basename(entry)+'"')
+  await writeFile('dist/index.html',html)
+  // Only retire old fingerprints from the generated directory.
+  for(const file of await readdir(out)){
+    if(!emitted.has(file)&&/-(?:[a-f0-9]{16}|[A-Z0-9]{8})\.[\w.]+$/.test(file))await unlink(out+'/'+file)
   }
   console.log('Static site ready in dist/')
 } else {
+  await build({...shared,format:'iife',outfile:'script.js'})
   await buildOffline()
 }
 
@@ -57,7 +99,7 @@ async function buildOffline() {
     .replace('assets/web/harvest.webp',await data(media+'/harvest.webp','image/webp'))
     .replace('<link rel="stylesheet" href="styles.css">',()=>'<style>'+css+'</style>')
     .replace('<script defer src="script.js"></script>','')
-  // Show the poster and controls first. Small inert blocks let the browser
+  // Render the compass before parsing the films. Small inert blocks let the browser
   // yield while reading the HTML and keep movie data out of the JS parser.
   const posters={}
   let payload=''

@@ -1,4 +1,5 @@
 import { products, markets, contact } from './content'
+import { media } from './media'
 
 export function makeEnquiry(go) {
   const form = document.querySelector('#enquiry')
@@ -13,7 +14,7 @@ export function makeEnquiry(go) {
   for (const p of products) {
     const item = document.createElement('article')
     item.dataset.type = p.type
-    const src=window.embeddedProducts?.[p.id] || 'assets/web/'+p.id+'.webp'
+    const src=window.embeddedProducts?.[p.id] || media(p.id+'.webp')
     item.innerHTML = '<div class="photo"><img loading="lazy" decoding="async" src="'+src+'" alt="'+p.name+'" width="500" height="500"></div>'+
       '<h3>'+p.name+'</h3><p>'+p.description+'</p><button type="button" class="text-link" aria-label="Enquire about '+p.name+'">Enquire Now '+diagonal+'</button>'
     item.querySelector('button').onclick = () => {

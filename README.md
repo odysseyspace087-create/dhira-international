@@ -6,6 +6,8 @@ Open **index.html** alongside its assets for the lightest preview. It loads only
 
 For a local web server, run `npm start` with Node.js installed and open [the preview](http://127.0.0.1:4173). Set PORT to change the port. Stop the preview with Ctrl+C.
 
+The compass measures how much of the first 1.2 seconds is buffered. The player warms up the decoder, returns to the opening frame and unlocks input as the compass fades. The browser buffers later scenes in the background. On a slow connection, **Continue without video** appears after three seconds. If startup fails or takes more than 15 seconds, the still image and interactive map remain available. Links to Spices, About and Contact defer the film until a visitor returns to the journey.
+
 Scroll down to move forward through the 24-second film. Scroll up to rewind and stop scrolling to hold a frame. **Scroll to explore** advances to the next scene. **Play journey** plays from the current position and scrolls the page in sync. Use the wheel, a swipe, the keyboard or the pause button to take control again. The navigation links skip ahead. Select a map pin to fill in the destination or enter it directly on the enquiry form.
 
 ## Timeline
@@ -34,13 +36,15 @@ Each chapter in `index.html` has a `data-start` in seconds for its text and a `d
 
 Push to `main` to deploy the site. The root `vercel.json` overrides the previous Next.js preset and runs `node build.mjs --web`. Only the public files in `dist/` are published. To reproduce this build locally, run `npm ci` followed by `node build.mjs --web`.
 
-Check that both `assets/web/journey-wide.mp4` and `assets/web/journey-portrait.mp4` respond to byte-range requests with HTTP 206 and `Content-Type: video/mp4`. The enquiry form remains in preview mode until a delivery service is configured.
+The build assigns content fingerprints to media, fonts, CSS and JS under `/static/`. Vercel can cache these URLs for a year while HTML revalidates. See the [Vercel cache guidance](https://vercel.com/docs/caching/cache-control-headers) and [compression documentation](https://vercel.com/docs/how-vercel-cdn-works/compression). After deployment, set TEST_URL to the canonical HTTPS origin and run `node tests/delivery.mjs` to check real CDN headers, Brotli, gzip and MP4 ranges. The enquiry form remains in preview mode until a delivery service is configured.
 
 ## Development
 
-Use Node.js 22 or 24. Run `npm ci` to install the pinned dependencies and `npm run build` to regenerate the web assets and standalone HTML. Keep both `Dhira-Scroll-*.mp4` videos and `Dhira-Background-*.webp` posters in `film/output/`. A normal website build requires no 3D render or video encoder.
+Use Node.js 22 or 24. Run `npm ci` to install the pinned dependencies and `npm run build` to regenerate the local assets and standalone HTML. Keep all four `Dhira-Scroll-*.mp4` videos and both `Dhira-Background-*.webp` posters in `film/output/`. A normal website build requires no 3D render or video encoder.
 
 - `js/main.js` maps the sticky section's scroll distance to the 30 fps MP4. It keeps a single pending seek, drops obsolete requests and updates text when a frame is ready. Native video playback drives the scroll position during guided play.
+- `js/media.js` picks a rendition once using available CPU, memory, display and network signals. The 540p option reduces decoded pixels by 44% on constrained connections or devices. Both versions retain every frame. The local and standalone files use the original full-resolution clips. The standalone compass measures unpacking progress.
+- CSS pins the stage and GSAP core eases the playhead. ResizeObserver updates cached geometry. During rapid movement, sustained slow seeking can temporarily favor nearby keyframes. The final position always uses the requested frame.
 - `--scroll-speed` in `styles.css` is set to 0.70. Each scroll advances the film 70% as far as before. The full journey takes about 43% more scroll distance. Play journey still runs for 24 seconds. Reduced motion, data saver, very short viewports and video errors use a still image and a separate map.
 - `js/enquiry.js` manages the catalogue, market selection and enquiry preview. `js/decor.js` and `js/geography.js` draw the fallback map. The public-domain Natural Earth coastline comes from world-atlas.
 - The 3D film uses `film/` and the packing, shipping, vessel and ocean source modules in `js/`. See [film production notes](film/README.md) for rendering. Re-render the map if market locations change. Update the clickable regions in `styles.css` to match the final frame.
@@ -50,6 +54,8 @@ Use Node.js 22 or 24. Run `npm ci` to install the pinned dependencies and `npm r
 
 With Chrome installed, run `npm test`. Set TEST_CHANNEL to `msedge` to test Edge. Set TEST_URL to a served preview URL or standalone file URL to test another build. Keep the enquiry form in preview mode for tests using synthetic buyer details.
 
+- After `node build.mjs --web`, run `node tests/http.mjs dist` for a preview with local compression, range support and simulated CDN headers. Run `node tests/loader.mjs` with the server running to check progressive loading, rotation, skipping, constrained mobile, deep links, network failure and reduced motion.
+- Run `node tests/perf.mjs dist .qa/perf.json` on an idle machine for fresh and repeat Chrome visits. The mobile profile uses a 390 × 844 display, 4× CPU slowdown, 4 Mbps and 80 ms latency. The scroll sample advances six seconds of film in three seconds. Frame gap and seek arrays give median, 95th percentile and maximum milliseconds. The Play click sample does not measure field INP.
 - `node tests/touch.mjs` checks touch scrolling in both directions, interruption of guided playback and map taps in mobile emulation.
 - `node tests/guided.mjs` verifies the full 24-second playback, synchronized scenes and automatic stop.
 - `node tests/motion.mjs` measures frame timing during forward and reverse travel.

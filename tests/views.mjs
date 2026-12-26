@@ -17,10 +17,11 @@ try {
     await page.goto(url)
     await page.evaluate(()=>document.fonts.ready)
     await page.waitForFunction(()=>{
+      if(document.documentElement.classList.contains('film-loading'))return false
       if(document.documentElement.classList.contains('still'))return true
       const v=document.querySelector('.journey video')
       const [w,h]=innerWidth/innerHeight>=5/4?[1280,720]:[720,1280]
-      return v?.readyState>=2&&v.videoWidth===w&&v.videoHeight===h
+      return v?.readyState>=2&&!v.seeking&&v.videoWidth===w&&v.videoHeight===h
     })
     await page.evaluate(()=>{
       const video=document.querySelector('.journey video')

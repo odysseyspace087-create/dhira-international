@@ -7,9 +7,20 @@
   <meta name="description" content="Explore Indian spices from Dhira International Pvt. Ltd. and prepare a quotation request for Dubai, Bangladesh or another destination.">
   <meta name="theme-color" content="#fbf8f1">
   <link rel="icon" href="assets/web/mark.svg">
-  <link rel="preload" as="image" media="(min-aspect-ratio: 5/4)" href="assets/web/journey-wide.webp">
-  <link rel="preload" as="image" media="not all and (min-aspect-ratio: 5/4)" href="assets/web/journey-portrait.webp">
+  <link rel="preload" as="image" href="assets/dhira-logo.jpeg" fetchpriority="high">
+  <link rel="preload" as="font" type="font/woff2" href="assets/web/manrope-normal.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="assets/web/eb-garamond-normal.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="assets/web/eb-garamond-italic.woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
+  <script>
+    // Paint the compass before the bundle arrives. Never trap a visitor if it fails to load.
+    if ((!location.hash || location.hash === '#home') &&
+        !matchMedia('(prefers-reduced-motion: reduce), (max-height: 530px) and (max-width: 599px), (max-height: 339px)').matches &&
+        !navigator.connection?.saveData) {
+      document.documentElement.classList.add('film-loading')
+      window.filmGuard = setTimeout(() => document.documentElement.classList.remove('film-loading'), 15000)
+    }
+  </script>
   <script defer src="script.js"></script>
 </head>
 <body id="home">
@@ -20,6 +31,36 @@
     <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12H21M13 4l8 8-8 8"/></symbol>
     <symbol id="spark" viewBox="0 0 24 24"><path d="M12 0l2.25 9.75L24 12l-9.75 2.25L12 24l-2.25-9.75L0 12l9.75-2.25Z" fill="currentColor" stroke="none"/></symbol>
   </svg>
+  <div id="film-loader">
+    <svg class="loader-globe" viewBox="-500 -500 1000 1000" fill="none" aria-hidden="true">
+      <g transform="rotate(-16)">
+        <circle r="455"/>
+        <ellipse rx="378" ry="455"/>
+        <ellipse rx="218" ry="455"/>
+        <path d="M0 -455V455M-455 0H455M-402 -213Q0 -104 402 -213M-402 213Q0 104 402 213M-285 -355Q0 -269 285 -355M-285 355Q0 269 285 355"/>
+      </g>
+      <g class="loader-route">
+        <path d="M-910 145Q-579 -185 -342 -88C-101 11 136 96 319 -79S696 -192 916 -7" stroke-dasharray="3 6"/>
+        <circle cx="-342" cy="-88" r="7"/><circle cx="319" cy="-79" r="7"/>
+      </g>
+    </svg>
+    <div class="loader-logo" aria-hidden="true">
+      <div class="loader-compass">
+        <svg viewBox="-110 -110 220 220" fill="none">
+          <circle class="loader-ticks" r="83" pathLength="120" stroke-dasharray=".15 .85" stroke-width="6"/>
+          <circle r="94" opacity=".32"/>
+          <circle class="loader-progress" r="94" pathLength="100" stroke-dasharray="100" stroke-width="2" transform="rotate(-90)"/>
+          <path d="M0 -109L2 -101L8 -99L2 -97L0 -89L-2 -97L-8 -99L-2 -101Z" fill="currentColor" stroke="none"/>
+        </svg>
+        <span class="brand-icon"></span>
+      </div>
+      <span class="brand-name"></span>
+    </div>
+    <div class="loader-status" role="status" aria-label="Loading Dhira International’s journey">
+      <span aria-hidden="true">Loading<span class="loader-percent"></span></span>
+    </div>
+    <button type="button" hidden>Continue without video</button>
+  </div>
   <a class="skip" href="#spices">Skip to spices</a>
   <header class="mast over-film">
     <div class="wrap mast-inner">
