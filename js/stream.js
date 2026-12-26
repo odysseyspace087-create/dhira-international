@@ -1,13 +1,13 @@
 // Reset the deadline on progress, including the response body. An active
 // download on a slow link may legitimately take much longer than one timeout.
-async function* readParts(url,sizes,signal,priority,progress,credentials='same-origin'){
+async function* readParts(url,sizes,signal,priority,progress,credentials='same-origin',idleMs=3500){
   const request=new AbortController()
   const cancel=()=>request.abort()
   signal.addEventListener('abort',cancel,{once:true})
   let reader,timeout
   function watch(){
     clearTimeout(timeout)
-    timeout=setTimeout(cancel,3500)
+    timeout=setTimeout(cancel,idleMs)
   }
   try{
     watch()
@@ -157,7 +157,7 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
     if(transfer.signal.aborted)return
     for await(const part of readParts(body,start?sizes.slice(1):sizes,transfer.signal,'low',fraction=>{
       if(!signal.aborted&&loader.active)loader.progress(Math.min(.99,fraction))
-    })){
+    },'same-origin',paintFirst?1200:3500)){
       save(loaded,part)
       yield part
     }
@@ -210,11 +210,15 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
     if(busy)return
     // Resume the whole remaining transfer even when we still have several
     // seconds in reserve. Waiting for a near-empty buffer costs retry time.
-    for(const i of jobs.keys()){
-      if(i<first-1)retire(i)
+    // On a big jump reserve a slot for the frame the visitor needs now.
+    // Afterwards wrap around to repair skipped footage for reverse scroll.
+    if(jobs.size>=4&&!cached(first)&&!jobs.has(first)){
+      const farthest=[...jobs.keys()].sort((a,b)=>Math.abs(b-first)-Math.abs(a-first))[0]
+      retire(farthest)
     }
     let ready,complete=true
-    for(let i=first;i<count;i++){
+    for(let offset=0;offset<count;offset++){
+      const i=(first+offset)%count
       if(cached(i))continue
       complete=false
       let job=jobs.get(i)

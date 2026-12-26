@@ -13,6 +13,8 @@ const [serveFile]=server.listeners('request')
 const files=await readdir('dist/static')
 const partial=Buffer.concat(await Promise.all(Array.from({length:9},(_,i)=>
   readFile('dist/static/'+files.find(f=>f.startsWith('journey-wide-'+(i+1)+'-'))))))
+const prefix=Buffer.concat(await Promise.all([1,2].map(i=>
+  readFile('dist/static/'+files.find(f=>f.startsWith('journey-wide-'+i+'-'))))))
 
 async function check(mode){
   const page=await browser.newPage({viewport:{width:1366,height:768}})
@@ -27,12 +29,19 @@ async function check(mode){
   })
   async function intercept(req,res){
     if(req.url.includes('journey-wide-stream-')){
+      if(mode==='opening'){
+        // Reproduce an interrupted connection with 3.6 s buffered.
+        res.once('close',()=>closed=true)
+        res.writeHead(200,{'Content-Type':'video/iso.segment','Cache-Control':'no-store'})
+        res.write(prefix)
+        return
+      }
       // The main response stops at 12 seconds. The player must request
       // missing fragments while keeping the first half of the movie.
       res.writeHead(200,{'Content-Type':'video/iso.segment','Cache-Control':'no-store'}).end(partial)
       return
     }
-    if(segment.test(req.url)){
+    if(segment.test(req.url)&&mode!=='opening'){
       const attempt=++attempts
       cookies.push(!!req.headers.cookie)
       // Fail after the last seek. Recovery must not depend on another scroll.
@@ -53,6 +62,22 @@ async function check(mode){
   server.off('request',serveFile).on('request',intercept)
   try{
     await page.goto(url,{waitUntil:'domcontentloaded'})
+    if(mode==='opening'){
+      await page.waitForFunction(()=>!document.documentElement.classList.contains('film-loading'))
+      const start=await page.locator('video').evaluate(v=>v.buffered.end(0))
+      assert.ok(closed&&start>=6,'Desktop should recover enough of the opening before unlock')
+      await page.evaluate(()=>{
+        const rail=document.querySelector('.journey')
+        scrollTo(0,rail.offsetTop+(rail.offsetHeight-rail.querySelector('.stage').offsetHeight)*22/24)
+      })
+      await page.waitForFunction(()=>{
+        const v=document.querySelector('video')
+        return v.currentTime>21.9&&!v.seeking&&v.buffered.length===1&&v.buffered.end(0)>23.9
+      })
+      assert.deepEqual(errors,[])
+      console.log('Stalled 3.6 s opening recovered before unlock. Jump and gap repair passed.')
+      return
+    }
     await page.waitForFunction(()=>{
       const v=document.querySelector('video')
       return !document.documentElement.classList.contains('film-loading')&&v.buffered.length&&v.buffered.end(0)>=11.99
@@ -101,7 +126,7 @@ async function check(mode){
   }
 }
 try{
-  for(const mode of ['errors','stall','rotate'])await check(mode)
+  for(const mode of ['opening','errors','stall','rotate'])await check(mode)
 }finally{
   server.close()
   server.closeAllConnections()
