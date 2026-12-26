@@ -40,7 +40,7 @@ for(const variant of variants){
       const {codec,seconds,segments}=segmentFilm(mp4)
       // Deliver the opening as one response. Keep the frame-aligned
       // boundaries so decoding can begin while the response is in flight.
-      const opening=segments.splice(0,6)
+      const opening=segments.splice(0,10)
       const sizes=opening.map(part=>part.length)
       const files=await Promise.all([Buffer.concat(opening),...segments].map(async(data,i)=>{
         const part=name+'-'+(i?i+sizes.length-1:0)+'.m4s'

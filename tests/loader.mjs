@@ -44,7 +44,7 @@ try{
     // Let speculative loading settle while the visitor is reading the opening.
     await page.waitForLoadState('networkidle')
     assert.equal(movies.length,1,'Idle prefetch should use one opening request')
-    assert.ok(movies.every(src=>Number(src.match(segment)?.[2])<6))
+    assert.equal(Number(movies[0].match(segment)?.[2]),0)
   }
 
   // Verify the first real wheel gesture on a cold visit reaches the screen.

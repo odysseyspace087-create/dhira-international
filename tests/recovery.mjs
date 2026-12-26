@@ -7,7 +7,7 @@ import {serve} from './http.mjs'
 const browser=await chromium.launch({channel:process.env.TEST_CHANNEL||'chrome'})
 const server=await serve()
 const url='http://127.0.0.1:'+server.address().port+'/'
-const segment=/\/journey-wide(?:-540)?-6-[\w]+\.m4s(?:\?|$)/
+const segment=/\/journey-wide(?:-540)?-10-[\w]+\.m4s(?:\?|$)/
 const [serveFile]=server.listeners('request')
 
 async function check(mode){
@@ -42,17 +42,17 @@ async function check(mode){
     await page.goto(url,{waitUntil:'domcontentloaded'})
     await page.waitForFunction(()=>{
       const v=document.querySelector('video')
-      return !document.documentElement.classList.contains('film-loading')&&v.buffered.length&&v.buffered.end(0)>=7.19
+      return !document.documentElement.classList.contains('film-loading')&&v.buffered.length&&v.buffered.end(0)>=11.99
     })
     const src=await page.evaluate(()=>{
       const rail=document.querySelector('.journey')
-      scrollTo(0,rail.offsetTop+(rail.offsetHeight-rail.querySelector('.stage').offsetHeight)*5.9/24)
+      scrollTo(0,rail.offsetTop+(rail.offsetHeight-rail.querySelector('.stage').offsetHeight)*10.7/24)
       return rail.querySelector('video').currentSrc
     })
     assert.match(src,/^blob:/)
     await page.waitForFunction(()=>{
       const v=document.querySelector('video')
-      return v.paused&&!v.seeking&&Math.abs(v.currentTime-5.9)<.05
+      return v.paused&&!v.seeking&&Math.abs(v.currentTime-10.7)<.05
     })
     // Outlast the 220 ms easing tween and any final seeked/timeupdate events.
     await page.waitForTimeout(300)
@@ -64,22 +64,22 @@ async function check(mode){
       await page.waitForFunction(old=>{
         const v=document.querySelector('video')
         return v.currentSrc!==old&&v.currentSrc.startsWith('blob:')&&v.videoHeight>v.videoWidth&&
-          v.readyState>=2&&!v.seeking&&Math.abs(v.currentTime-5.9)<.1
+          v.readyState>=2&&!v.seeking&&Math.abs(v.currentTime-10.7)<.1
       },src)
       await page.waitForLoadState('networkidle')
     }else{
       await page.waitForFunction(()=>{
         const v=document.querySelector('video'),b=v.buffered
-        return b.length&&b.start(0)<.01&&b.end(0)>=11.9
+        return b.length&&b.start(0)<.01&&b.end(0)>=16.7
       })
       const v=await page.locator('video').evaluate(el=>[el.currentSrc,el.currentTime,el.paused])
       assert.equal(v[0],src,'The original MediaSource should recover')
-      assert.ok(v[2]&&Math.abs(v[1]-5.9)<.05,'Recovery moved the paused frame')
+      assert.ok(v[2]&&Math.abs(v[1]-10.7)<.05,'Recovery moved the paused frame')
     }
     if(mode!=='errors')assert.ok(closed,'The stalled request should be cancelled')
     assert.ok(attempts>=2&&attempts<=8,'Unexpected segment retries: '+attempts)
     assert.deepEqual(errors,[])
-    console.log(mode+' recovery passed with '+attempts+' requests to fragment 6')
+    console.log(mode+' recovery passed with '+attempts+' requests to fragment 10')
   }finally{
     stationary.resolve()
     await page.close()

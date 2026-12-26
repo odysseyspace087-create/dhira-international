@@ -114,10 +114,9 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
     const first=position()
     if(first<sizes.length&&(loaded<sizes.length||!cached(first)))return nextOpening()
 
-    // Keep the initial visit to one request. Once the visitor starts moving,
-    // pipeline the next few fragments so a single slow URL can't block its peers.
-    const moving=first>0||(!loader.active&&video.currentTime>.2)
-    const end=Math.min(count,Math.max(first+sizes.length,moving?sizes.length+4:0))
+    // The opening covers two quick swipes. Start later requests in parallel
+    // as soon as the rolling seven-second window approaches the boundary.
+    const end=Math.min(count,first+6)
     for(const i of jobs.keys()){
       if(i>=end||i<first-1)retire(i)
     }
