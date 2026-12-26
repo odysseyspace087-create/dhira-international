@@ -83,6 +83,8 @@ if (web) {
   html=html.replace('href="styles.css"','href="'+urls['styles.css']+'"')
     .replace('defer src="script.js"','type="module" src="static/'+basename(entry)+'"')
   await writeFile('dist/index.html',html)
+  const worker=await readFile('js/navigation-worker.js','utf8')
+  await writeFile('dist/navigation-worker.js',worker.replace('__HOME_HTML__',()=>JSON.stringify(html)))
   // Only retire old fingerprints from the generated directory.
   for(const file of await readdir(out)){
     if(!emitted.has(file)&&/-(?:[a-f0-9]{16}|[A-Z0-9]{8})\.[\w.]+$/.test(file))await unlink(out+'/'+file)

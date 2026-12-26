@@ -209,7 +209,7 @@ function checkBuffer(){
       ahead=ranges.end(i)-origin
   }
   const target=Math.min(bufferTarget(ahead,performance.now()),duration-origin)
-  if(!window.embeddedFilm&&target>0)loader.progress(Math.min(.99,ahead/target))
+  if(!window.embeddedFilm&&target>0&&ahead>0)loader.progress(Math.min(.99,ahead/target))
   if(warming||video.seeking||requestedFrame<0||video.readyState<2)return
   // Native mobile players may cap preload. A MediaSource can be idle
   // between chunks even while the next fetch is running.
@@ -362,7 +362,7 @@ async function loadFilm(nativeOnly=false){
   if(warming)loader.progress(0)
   if(!window.embeddedFilm){
     const name='journey-'+variant+(light?'-540':'')+'.mp4'
-    if(!nativeOnly)stopStream=startStream(video,streamFor(name),duration,checkBuffer,retryNative)
+    if(!nativeOnly)stopStream=startStream(video,streamFor(name),duration,checkBuffer,retryNative,loader)
     bufferTarget=openingBuffer(!!stopStream)
     if(!stopStream)video.src=media(name)
     return
@@ -414,6 +414,9 @@ reduced.addEventListener('change',configure)
 wide.addEventListener('change',configure)
 compact.addEventListener('change',configure)
 configure()
+if(typeof __MEDIA_JSON__==='string'&&'serviceWorker'in navigator&&window.isSecureContext){
+  navigator.serviceWorker.register('/navigation-worker.js').catch(()=>{})
+}
 const layout=new ResizeObserver(measure)
 for(const el of [journey,stage,bar,standalone,...blocks])layout.observe(el)
 addEventListener('load',()=>{

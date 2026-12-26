@@ -12,6 +12,8 @@ Scroll down to move forward through the 24-second film. Scroll up to rewind and 
 
 On the production site, both film orientations use Media Source Extensions where supported. MP4Box packages the original frames at build time into 20 separately cached segments of 1.2 seconds each. The player loads the current segment and up to five ahead, then stops requesting data while idle. Jumps can load the destination directly. Local previews and browsers without compatible streaming support use native MP4 byte ranges. A failed segment also retries through the MP4 player.
 
+The production service worker checks the network on each normal visit to the homepage. If the request fails or takes longer than 300 ms, the worker can use a homepage saved in the last ten minutes while the network check continues. Explicit reloads and query URLs bypass this fallback. The worker leaves all media to the regular browser cache. After building for the web, run `node tests/return.mjs` to exercise a delayed HTML response.
+
 ## Timeline
 
 The film fills the viewport behind the header, captions and scene controls until the product catalogue scrolls into view. At a screen aspect ratio of 5:4 or wider, the site uses the wide film with text on the left. Narrower screens use a portrait version with the subject above the text. The web page loads the matching video, while the offline file includes both. Both versions use the same timeline.
