@@ -1,4 +1,4 @@
-// Hold 720p beyond 7.2s and make sure the lightweight film covers rapid jumps.
+// Stall before the normal opening reserve and verify scrolling can still begin.
 import assert from 'node:assert/strict'
 import {readFile,readdir} from 'node:fs/promises'
 import {chromium} from 'playwright-core'
@@ -11,7 +11,7 @@ async function check(variant,width,height){
   const prefix='journey-'+variant+'-'
   const asset=id=>readFile('dist/static/'+files.find(name=>name.startsWith(prefix+id+'-')))
   const body=await asset('stream')
-  const opening=Buffer.concat(await Promise.all([1,2,3,4,5].map(asset)))
+  const opening=await asset(1)
   assert.ok(body.subarray(0,opening.length).equals(opening))
   const gate=Promise.withResolvers()
   let stalled=false,preview=false
@@ -45,9 +45,11 @@ async function check(variant,width,height){
     await page.waitForFunction(()=>{
       const v=document.querySelector('.film video:first-of-type')
       return !document.documentElement.classList.contains('film-loading')&&v.buffered.length&&
-        Math.abs(v.buffered.end(0)-7.2)<.02&&document.querySelector('.film-preview')?.readyState>=2
+        Math.abs(v.buffered.end(0)-2.4)<.02&&document.querySelector('.film-preview')?.readyState>=2
     })
     assert.ok(stalled&&preview)
+    assert.ok(await page.evaluate(()=>performance.now()-performance.getEntriesByType('resource')
+      .find(r=>r.name.includes('/preview-')).responseEnd<2000),'A decoded preview should unlock the animation promptly')
     const src=await page.locator('.film video:first-of-type').evaluate(v=>v.currentSrc)
     assert.match(src,/^blob:/)
     for(const [target,chapter] of [[14,11.3],[23.45,19],[11,8.75]]){

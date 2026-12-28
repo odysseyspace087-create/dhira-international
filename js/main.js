@@ -308,7 +308,10 @@ function checkBuffer(){
   if(warming||priming||video.seeking||requestedFrame<0||video.readyState<2)return
   // Native mobile players may cap preload. A MediaSource can be idle
   // between chunks even while the next fetch is running.
-  if(ahead+.001>=target||(!stopStream&&video.networkState===video.NETWORK_IDLE)||location.protocol==='file:'||window.embeddedFilm){
+  // The complete local preview covers any missing range. A usable opening
+  // also beats dropping to a still if both network requests stall.
+  const covered=preview?.ready&&ahead>0
+  if(covered||ahead+.001>=target||(!stopStream&&video.networkState===video.NETWORK_IDLE)||location.protocol==='file:'||window.embeddedFilm){
     clearTimeout(preloadTimer)
     clearTimeout(openingDeadline)
     loader.ready()
@@ -509,7 +512,15 @@ async function loadFilm(nativeOnly=false){
     }
     if(!nativeOnly&&!appleVideo)stopStream=startStream(video,stream,duration,checkBuffer,retryNative,loader)
     if(stopStream&&quality!=='-540'&&warming){
-      preview=preparePreview(video,variant,present,()=>seek(!scrub.tween.isActive()))
+      preview=preparePreview(video,variant,present,()=>{
+        seek(!scrub.tween.isActive())
+        checkBuffer()
+      })
+      if(!enhanced()){
+        openingDeadline=setTimeout(()=>{
+          if(loader.active&&!warming&&!video.seeking&&video.readyState>=2&&requestedFrame>=0)loader.ready()
+        },5500)
+      }
     }
     bufferTarget=openingBuffer(stopStream&&stream,quality==='-540')
     if(!stopStream){

@@ -59,6 +59,7 @@ export function preparePreview(video,variant,present,refresh){
   }
   video.addEventListener('loadeddata',()=>{timer=setTimeout(load,350)},{once:true,signal})
   return {
+    get ready(){return ready},
     get active(){return target>=0},
     follow(seconds){
       if(!ready||buffered(seconds))return false

@@ -28,6 +28,8 @@ async function check(mode){
     if(/\/journey-.*\.mp4(?:\?|$)/.test(r.url()))errors.push('Unexpected native fallback '+r.url())
   })
   async function intercept(req,res){
+    // Exercise range recovery even if the optional preview is unavailable.
+    if(mode==='opening'&&req.url.includes('/preview-wide-'))return res.writeHead(503).end()
     if(req.url.includes('journey-wide-stream-')){
       // Exercise fragment fallback on a CDN that ignores a range header.
       if(req.headers.range)return res.writeHead(200,{'Cache-Control':'no-store'}).end(prefix)
