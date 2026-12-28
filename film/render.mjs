@@ -53,7 +53,8 @@ try{
   for(const [i,time] of frames.entries()){
     const key=TIMES?'t'+time:String(Math.round(time*FPS)).padStart(5,'0')
     if(!TIMES&&files.has(key+'.jpg')&&!process.env.REDO)continue
-    const data=Buffer.from(await page.evaluate(t=>window.render(t,.965),time),'base64')
+    // The interactive UHD master needs a crisp frame at any scroll stop.
+    const data=Buffer.from(await page.evaluate(([t,uhd])=>window.render(t,uhd ? .975 : .965,!uhd),[time,Math.max(w,h)>=3840]),'base64')
     if(data.length<3000)throw new Error('Empty frame '+key)
     await writeFile(join(outDir,key+'.jpg'),data)
     if(TIMES){

@@ -20,8 +20,9 @@ try {
       if(document.documentElement.classList.contains('film-loading'))return false
       if(document.documentElement.classList.contains('still'))return true
       const v=document.querySelector('.journey video')
-      const [w,h]=innerWidth/innerHeight>=5/4?[1280,720]:[720,1280]
-      return v?.readyState>=2&&!v.seeking&&v.videoWidth===w&&v.videoHeight===h
+      if(!v||v.readyState<2||v.seeking)return false
+      const [w,h]=innerWidth/innerHeight>=5/4?[v.videoWidth,v.videoHeight]:[v.videoHeight,v.videoWidth]
+      return [540,720,1080,2160].includes(h)&&w*9===h*16
     })
     await page.evaluate(()=>{
       const video=document.querySelector('.journey video')

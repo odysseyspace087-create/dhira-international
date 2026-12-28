@@ -55,10 +55,28 @@ export function compactFilm(){
   if(connection?.downlink>0&&connection.downlink<2.4&&nav&&
     !nav.workerStart&&nav.responseStart-nav.requestStart>=120)return true
   // Use measured transfer speed only for non-trivial network samples. Exclude
-  // connection setup and cached responses, and leave fast displays at 720p.
+  // connection setup and cached responses.
   const samples=performance.getEntriesByType('resource').filter(e=>
     e.transferSize>20000&&e.responseEnd-e.responseStart>=100)
   let bytes=0,ms=0
   for(const e of samples){bytes+=e.transferSize;ms+=e.responseEnd-e.responseStart}
   return ms>0&&8*bytes/ms<2400&&connection?.downlink<3
+}
+
+// Use physical display pixels, including Retina screens. Keep this decision
+// stable through a scroll or a rotation to avoid competing video downloads.
+export function filmQuality(){
+  if(compactFilm())return '-540'
+  if(location.protocol==='file:'||window.embeddedFilm)return ''
+  const {connection,deviceMemory:memory,hardwareConcurrency:cores}=navigator
+  const pixels=Math.max(innerWidth,innerHeight)*devicePixelRatio
+  // Chromium can start a fresh session with a low default estimate. For
+  // a fast 4G-class navigation let the real opening transfer decide.
+  const nav=performance.getEntriesByType('navigation')[0]
+  const fastStart=connection?.effectiveType==='4g'&&nav&&!nav.workerStart&&
+    nav.responseStart-nav.requestStart<120&&!(connection.rtt>150)
+  const speed=fastStart&&connection.downlink<4?Infinity:connection?.downlink||Infinity
+  if(pixels<1400||cores<4||memory<4||speed<4||connection?.saveData)return ''
+  if(pixels>=2400&&!(cores<6||memory<8)&&speed>=8)return '-2160'
+  return '-1080'
 }

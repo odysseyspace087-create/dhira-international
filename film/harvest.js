@@ -57,8 +57,8 @@ export async function farm(){
 // The two wordmarks are typeset at the same scale in texture space.
 // The lens can move right through the print and out of the shipping container.
 function cartonLabel(){
-  return texture(2048,982,(c,w,h)=>{
-    c.scale(2,2)
+  return texture(4096,1964,(c,w,h)=>{
+    c.scale(4,4)
     c.fillStyle='#800d29';c.fillRect(0,0,1024,491)
     c.lineWidth=2;c.strokeStyle='#e8bc69'
     c.strokeRect(15,15,994,461);c.strokeRect(22,22,980,447)

@@ -58,7 +58,8 @@ function canvasMap(w,h,paint) {
 // One printed steel atlas for every container. The flutes, castings and door
 // levers remain visible during the hand-off from a close-up to a broadside.
 function steelMap() {
-  return canvasMap(1024,1024,ctx=>{
+  return canvasMap(2048,2048,ctx=>{
+    ctx.scale(2,2)
     const rect=(fill,x,y,w,h)=>{
       ctx.fillStyle=fill
       ctx.fillRect(x,y,w,h)

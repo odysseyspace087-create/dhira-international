@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 // Exercise native MP4 on the preview server and the segmented web build in dist.
 const url=process.env.TEST_URL||'http://127.0.0.1:4173/'
 const movie=/\/journey-[\w-]+\.(?:mp4|m4s)$/
-const segment=/\/journey-((?:wide|portrait)(?:-540)?)-(\d+|stream)-[\w]+\.m4s$/
+const segment=/\/journey-((?:wide|portrait)(?:-(?:540|1080|2160))?)-(\d+|stream)-[\w]+\.m4s$/
 const portraitMovie=/\/journey-portrait[\w-]*\.(?:mp4|m4s)$/
 const browser=await chromium.launch({channel:process.env.TEST_CHANNEL||'chrome'})
 const errors=[]

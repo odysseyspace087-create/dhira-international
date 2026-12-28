@@ -7,16 +7,26 @@ const browser=await chromium.launch({channel:process.env.TEST_CHANNEL||'chrome',
 const url=process.env.TEST_URL||pathToFileURL(resolve('index.html')).href
 try{
   const page=await browser.newPage({viewport:{width:1440,height:900}})
+  // Exercise Full HD on the web and the standard embedded or file preview locally.
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'hardwareConcurrency',{value:8})
+    Object.defineProperty(navigator,'deviceMemory',{value:8})
+    Object.defineProperty(navigator,'connection',{value:{effectiveType:'4g',downlink:10}})
+  })
   await mkdir('tests/screens',{recursive:true})
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
+  // A static test server has no catalogue API. Exercise the built-in catalogue.
+  if(/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(url))
+    await page.route('**/api/business',route=>route.fulfill({json:[]}))
   await page.goto(url)
   await page.waitForFunction(()=>{
     const video=document.querySelector('.journey video')
     return !document.documentElement.classList.contains('film-loading')&&video?.readyState>=2&&!video.seeking
   })
-  assert.deepEqual(await page.locator('.journey video').evaluate(v=>[v.videoWidth,v.videoHeight]),[1280,720])
+  const web=await page.locator('script[src*="static/script-"]').count()>0
+  assert.deepEqual(await page.locator('.journey video').evaluate(v=>[v.videoWidth,v.videoHeight]),web?[1920,1080]:[1280,720])
   const started=Date.now()
   await page.locator('.play-journey').click()
   const shots=[

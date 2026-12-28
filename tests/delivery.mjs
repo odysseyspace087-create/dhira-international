@@ -27,8 +27,10 @@ try{
     }
     if(path===js)source=decoded
   }
+  const variants=['wide','portrait'].flatMap(view=>['','-540','-1080','-2160'].map(suffix=>view+suffix))
   const films=new Set(source.match(/static\/journey-[\w-]+\.mp4/g))
-  assert.equal(films.size,4)
+  const rendition=path=>path.slice('static/journey-'.length,path.lastIndexOf('-'))
+  assert.deepEqual([...films].map(rendition).sort(),[...variants].sort())
   for(const path of films){
     const r=await get(path,{Range:'bytes=0-2047'})
     assert.equal(r.status,206,path)
@@ -37,10 +39,18 @@ try{
     assert.match(r.headers.get('cache-control')||'',/immutable/)
     const header=Buffer.from(await r.arrayBuffer())
     assert.ok(header.includes('moov'),path+' should have a front-loaded index')
+    // The single video track ends its tkhd box with 16.16 fixed-point dimensions.
+    const track=header.indexOf('tkhd')-4
+    assert.ok(track>=0,path+' missing track header')
+    const end=track+header.readUInt32BE(track)
+    const [orientation,resolution='720']=rendition(path).split('-')
+    const short=Number(resolution),long=short*16/9
+    const size=[header.readUInt32BE(end-8)/65536,header.readUInt32BE(end-4)/65536]
+    assert.deepEqual(size,orientation==='wide'?[long,short]:[short,long],path)
   }
   const segments=new Set(source.match(/static\/journey-[\w-]+\.m4s/g))
-  assert.equal(segments.size,84,'Expected four progressive streams and twenty recovery files per rendition')
-  for(const variant of ['wide','wide-540','portrait','portrait-540']){
+  assert.equal(segments.size,variants.length*21,'Expected one stream and twenty recovery files per rendition')
+  for(const variant of variants){
     const pathFor=key=>[...segments].find(name=>name.startsWith('static/journey-'+variant+'-'+key+'-'))
     for(let i=0;i<20;i++)assert.ok(pathFor(i),'Missing '+variant+' fragment '+i)
     const compact=variant.endsWith('540')
@@ -66,5 +76,5 @@ try{
       }else assert.equal(data.toString('ascii',4,8),'moof')
     }
   }
-  console.log('Compression, caching, four MP4 ranges and all four fragment sets passed at',base)
+  console.log('Compression, caching, MP4 ranges, dimensions and fragment sets passed for',variants.length,'renditions at',base)
 }finally{local?.close()}

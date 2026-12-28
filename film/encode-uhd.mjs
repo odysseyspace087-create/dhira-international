@@ -1,0 +1,49 @@
+// Encode each scroll rendition directly from its own 4K camera pass.
+import {spawnSync} from 'node:child_process'
+import {copyFile,readFile,readdir} from 'node:fs/promises'
+import {dirname} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import sharp from 'sharp'
+import {profiles,dimensions,encodeOptions} from './scroll-profiles.mjs'
+import {segmentFilm} from './segments.mjs'
+
+process.chdir(dirname(fileURLToPath(import.meta.url)))
+const [pass,only]=process.argv.slice(2)
+if(!['wide','portrait'].includes(pass))throw Error('Choose wide or portrait')
+const folder='work/'+pass+'-uhd'
+const name=pass==='wide'?'Wide':'Portrait'
+const frames=new Set(await readdir(folder))
+for(let i=0;i<720;i++){
+  const path=String(i).padStart(5,'0')+'.jpg'
+  if(!frames.has(path))throw Error('Missing '+folder+'/'+path)
+}
+const first=folder+'/00000.jpg'
+const {width,height}=await sharp(first).metadata()
+if(dimensions(pass,2160).join('x')!==width+'x'+height)throw Error('Expected UHD source artwork')
+function ffmpeg(...args){
+  const r=spawnSync(process.env.FFMPEG||'ffmpeg',['-nostdin','-hide_banner','-loglevel','error','-xerror',...args],
+    {stdio:'inherit',windowsHide:true})
+  if(r.error)throw r.error
+  if(r.status!==0)throw Error('FFmpeg exited '+r.status)
+}
+
+if(only&&!profiles.some(([short])=>short===Number(only)))throw Error('Unknown rendition')
+for(const [short] of profiles){
+  if(only&&short!==Number(only))continue
+  const [w,h]=dimensions(pass,short)
+  const file='Dhira-Scroll-'+name+(short===720?'':'-'+short)+'.mp4'
+  const path=folder+'/'+file
+  console.log('Encoding',file,w,h)
+  ffmpeg(...encodeOptions(pass,short,folder,path))
+  const data=await readFile(path)
+  const film=segmentFilm(data)
+  if(film.width!==w||film.height!==h||!data.includes('moov')||data.indexOf('moov')>data.indexOf('mdat'))
+    throw Error('Failed size or MP4 index verification')
+  ffmpeg('-threads','4','-i',path,'-f','null','-')
+  await copyFile(path,'output/'+file)
+  console.log(file,data.length,'bytes, verified 720 frames and',film.segments.length,'segments')
+}
+if(!only||only==='1080'){
+  await sharp(first).resize(...dimensions(pass,1080)).sharpen({sigma:1.1,m1:.5,m2:1.1})
+    .webp({quality:91,effort:5}).toFile('output/Dhira-Background-'+name+'.webp')
+}

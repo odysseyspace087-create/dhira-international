@@ -10,6 +10,10 @@ Open [the website](../index.html) to see the two background cuts with the captio
 | Dhira-Journey-Web.webp and Dhira-Journey-Square.webp | Opening posters in the two aspect ratios |
 | Dhira-Background-Wide.mp4 and .webp | 1536 Ã— 864 film and poster for screens at least 5:4 |
 | Dhira-Background-Portrait.mp4 and .webp | 720 Ã— 1280 film and poster for narrower screens |
+| Dhira-Scroll-Wide-2160.mp4 | 3840 × 2160 desktop Ultra HD |
+| Dhira-Scroll-Portrait-2160.mp4 | 2160 × 3840 portrait Ultra HD |
+| Dhira-Scroll-Wide-1080.mp4 | 1920 × 1080 desktop Full HD |
+| Dhira-Scroll-Portrait-1080.mp4 | 1080 × 1920 portrait Full HD |
 | Dhira-Scroll-Wide.mp4 | 1280 Ã— 720 website copy |
 | Dhira-Scroll-Portrait.mp4 | 720 Ã— 1280 website copy |
 | Dhira-Scroll-Wide-540.mp4 | 960 Ã— 540 constrained-device copy |
@@ -31,59 +35,55 @@ The background masters have a keyframe every 15 frames. The website copies use a
 
 The opening uses the project's existing illustrative harvest image. The remaining scenes use animated Three.js geometry, procedural materials, atmosphere and a Canvas map with public-domain Natural Earth coastlines. The packaging and branded transport are concepts for review. The map shows destinations schematically. It does not document shipping lanes or equipment ownership. The five reference recordings informed the camera work. No frames, audio or website branding from those recordings are included.
 
-## Updating only the website map
+## Rebuilding the website films
 
-The four Dhira-Scroll files contain the global ending. The existing Dhira-Journey review cuts and Dhira-Background editing masters retain their original regional artwork. Running the optimizer on those older masters will restore the old ending. Rebuild the masters first or use the following steps to replace only the last five seconds of the scrolling films.
-
-The frame at 19 seconds is a keyframe. The script checks that the 570 preceding samples are unchanged, decodes each replacement, validates all twenty streaming fragments and backs up the previous films under `.qa` before replacing them. Use the same FFmpeg and libx264 versions as the existing scrolling copies.
+Install the project dependencies with `npm ci` and use Google Chrome with hardware acceleration. Install FFmpeg with libx264 on PATH or set FFMPEG to its executable. From the project root, run the following PowerShell commands. The separate cameras preserve caption space and the clickable map coordinates in `js/world.js`.
 
 ```powershell
 $env:REDO = "1"
-$env:START = "19"
+$env:START = "0"
 $env:END = "24"
-$env:PASS = "wide"
-$env:W = "1536"
-$env:H = "864"
+$env:FPS = "30"
+$env:MSAA = "2"
+$env:PASS = "wide-uhd"
+$env:W = "3840"
+$env:H = "2160"
 node film/render.mjs
-$env:PASS = "portrait"
-$env:W = "720"
-$env:H = "1280"
+node film/encode-uhd.mjs wide
+$env:PASS = "portrait-uhd"
+$env:W = "2160"
+$env:H = "3840"
 node film/render.mjs
-node film/replace-ending.mjs
+node film/encode-uhd.mjs portrait
 node build.mjs
 node build.mjs --web
+node tests/uhd.mjs
 node tests/world.mjs
-$env:START = "0"
 ```
 
-## Rebuilding
+Each 4K render produces 720 frames in `film/work`. The encoder creates four sizes directly from those frames. Each track contains 20 streaming segments with six-frame keyframe intervals. The high-resolution renders use an instantaneous shutter for legibility when paused. The 3D objects, chart and routes render at output resolution. The harvest layer uses the original 1536 × 1024 photograph.
 
-Use Node.js, the parent project's installed dependencies, Google Chrome and FFmpeg with libx264. Run these PowerShell commands from the project root. The renderer creates temporary frames under film/work. FFmpeg can be on PATH or supplied through the FFMPEG environment variable. An optional local install is available with `python -m pip install --target film/work/libs imageio-ffmpeg`.
+For a map-only change, use the same two camera settings with START set to 19. Skip both encoding commands and run `node film/replace-ending.mjs` after the second render. It validates all eight tracks, keeps the first 570 video samples unchanged, and backs up the previous films under `.qa`. Then rebuild both website versions and run the tests above. Reset START to 0 for the next full render.
+
+## Separate review cuts
+
+The original review player uses different framing. The following optional commands regenerate its cuts. The website uses the UHD workflow above.
 
 ```powershell
+$env:START = "0"
+$env:END = "24"
 $env:REDO = "1"
 $env:PASS = "hd"
 $env:W = "1920"
 $env:H = "1080"
 node film/render.mjs
+node film/encode.mjs hd
 $env:PASS = "site"
 $env:W = "960"
 $env:H = "960"
 node film/render.mjs
-$env:PASS = "wide"
-$env:W = "1536"
-$env:H = "864"
-node film/render.mjs
-$env:PASS = "portrait"
-$env:W = "720"
-$env:H = "1280"
-node film/render.mjs
-node film/encode.mjs
-node film/optimize.mjs
-node film/optimize.mjs --compact
+node film/encode.mjs site
 node film/check.mjs
 ```
-
-To rebuild only the website backgrounds, render the wide and portrait passes and run `node film/encode.mjs wide` and `node film/encode.mjs portrait`. Run `node film/optimize.mjs` and `node film/optimize.mjs --compact` to encode all four scrolling copies from the masters. Run `npm run build` to refresh the local copies and standalone preview.
 
 For previews, set PASS to a new folder name and set TIMES to a comma-separated list of seconds. Clear TIMES before rendering the full film. Without REDO the renderer resumes from missing frames. The renderer adapts the site's packing, vessel, ocean and shipping modules in memory. It never writes into the website source or build.

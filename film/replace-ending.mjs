@@ -7,6 +7,7 @@ import {copyFile,mkdir,mkdtemp,readFile,readdir,rename,writeFile} from 'node:fs/
 import {dirname,join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {createFile} from 'mp4box'
+import {profiles,dimensions,encodeOptions} from './scroll-profiles.mjs'
 import {segmentFilm} from './segments.mjs'
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..')
@@ -51,32 +52,24 @@ function inspect(bytes){
 const replacements=[]
 for(const pass of args.length?args:['wide','portrait']){
   const wide=pass==='wide'
-  const dir=join(frames,pass)
+  const dir=join(frames,pass+'-uhd')
   const entries=new Set(await readdir(dir))
   for(let i=570;i<720;i++){
     const key=String(i).padStart(5,'0')+'.jpg'
     if(!entries.has(key))throw Error('Missing frame '+join(dir,key))
   }
-  for(const compact of [false,true]){
-    const name='Dhira-Scroll-'+(wide?'Wide':'Portrait')+(compact?'-540':'')
+  for(const [short] of profiles){
+    const name='Dhira-Scroll-'+(wide?'Wide':'Portrait')+(short===720?'':'-'+short)
     const target=join(root,'film/output',name+'.mp4')
     const result=join(work,name+'.mp4')
     const prefix=join(work,name+'-prefix.mp4')
     const tail=join(work,name+'-tail.mp4')
     const list=join(work,name+'.ffconcat')
-    const w=wide?(compact?960:1280):(compact?540:720)
-    const h=wide?(compact?540:720):(compact?960:1280)
-    const crf=wide?(compact?25:24):26
+    const [w,h]=dimensions(pass,short)
     const original=inspect(await readFile(target))
-    // 19.0 seconds lands on an IDR in all four 30 fps, six-frame GOP copies.
+    // 19.0 seconds lands on an IDR in all eight 30 fps, six-frame GOP copies.
     run('-i',target,'-frames:v','570','-map','0:v:0','-c:v','copy',prefix)
-    run('-framerate','30','-start_number','570','-i',join(dir,'%05d.jpg'),'-frames:v','150','-an',
-      '-vf','scale='+w+':'+h+':flags=lanczos:in_range=full:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,setsar=1,format=yuv420p',
-      '-c:v','libx264','-level:v','3.1','-preset','slow','-threads','5','-crf',String(crf),
-      // Limit map detail without changing the prefix's H.264 parameter sets.
-      '-x264-params','zones=0,149,b=0.60',
-      '-g','6','-bf','0','-refs','1','-sc_threshold','0','-colorspace','bt709','-color_range','tv',
-      '-color_primaries','unknown','-color_trc','unknown','-video_track_timescale','15360',tail)
+    run(...encodeOptions(pass,short,dir,tail,570))
     const ending=inspect(await readFile(tail))
     if(!original.config.equals(ending.config)||ending.frames.length!==150)
       throw Error(name+' incompatible end sequence. Use the matching FFmpeg/libx264 version.')

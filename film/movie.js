@@ -122,8 +122,10 @@ export async function prepare(w,h,quality=4,background=false,endingOnly=false){
     r.setRenderTarget(rt);r.render(scene,camera)
     uniforms.clip.value.set(camera.near,camera.far)
     uniforms.focus.value=p.focus||1
-    uniforms.aperture.value=(p.blur||0)*h/1080
-    uniforms.zoom.value=p.zoom||0
+    // Match the circle of confusion in both cuts. A smaller aperture keeps
+    // the nearest details readable when the visitor pauses mid-scroll.
+    uniforms.aperture.value=(p.blur||0)*Math.max(w,h)/1920*.60
+    uniforms.zoom.value=(p.zoom||0)*.56
     uniforms.flare.value=ix===0?.228+.028*t:ix===1?.163*(1-S(t,2.41,4.58)):0
     r.setRenderTarget(null);r.render(screen,lens)
     ctx.globalAlpha=alpha

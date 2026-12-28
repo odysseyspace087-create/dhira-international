@@ -3,7 +3,7 @@ import world from 'world-atlas/countries-50m.json'
 import {mesh} from 'topojson-client'
 import {coastlines} from '../js/coast'
 import {markets,origin} from '../js/content'
-import {chart,chartCentre,chartWidth,arcControl} from '../js/world'
+import {chart,chartCentre,chartWidth,chartTarget,arcControl} from '../js/world'
 
 const {smoothstep:s,lerp:mix}=MathUtils
 const turn=2*Math.PI
@@ -181,10 +181,11 @@ export function makeAtlas(w,h,portrait){
     c.fillStyle='#041929'
     c.fillRect(0,0,w,h)
     const pull=s(t,.14,3.24)
-    const zoom=Math.pow(portrait?6:5,1-pull)
+    // Keep the opening view over India and shorten the pullback.
+    const zoom=Math.pow(width/(portrait?76:106),1-pull)
     const scale=w/width*zoom
-    const cx=w*.5-scale*home[0]*(1-pull)
-    const cy=h*chartCentre(portrait)+scale*mix(home[1],12,pull)
+    const cx=w*.5-scale*mix(home[0],chartTarget[0],pull)
+    const cy=h*chartCentre(portrait)+scale*mix(home[1],chartTarget[1],pull)
     const screen=([x,y])=>[cx+x*scale,cy-y*scale]
     const from=screen(home)
     const unit=(portrait?w/710:w/1280)*Math.sqrt(zoom)

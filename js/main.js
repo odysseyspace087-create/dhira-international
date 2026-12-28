@@ -2,7 +2,7 @@ import { gsap } from 'gsap/gsap-core'
 import { decorate, labelMap, initMapPins } from './decor'
 import { makeEnquiry } from './enquiry'
 import { createLoader } from './loader'
-import { media, compactFilm, openingBuffer, streamFor, appleTouchVideo } from './media'
+import { media, filmQuality, openingBuffer, streamFor, appleTouchVideo } from './media'
 import { startStream } from './stream'
 
 // CSS already pins the stage. Only GSAP's numeric playhead tween is needed.
@@ -22,7 +22,8 @@ const last=stops.length-1
 const duration=24, fps=30
 let active=0,still=false,failed=false,playing=false,frameId
 let deferFilm=['#spices','#about','#quote'].includes(location.hash)
-const light=window.dhiraCompact??compactFilm()
+let quality=window.dhiraQuality??filmQuality()
+let openingDeadline
 const appleVideo=appleTouchVideo()
 const loader=createLoader(failFilm)
 // Keep the still view as the default for reduced motion. On iOS a visitor
@@ -278,6 +279,7 @@ function checkBuffer(){
   // between chunks even while the next fetch is running.
   if(ahead+.001>=target||(!stopStream&&video.networkState===video.NETWORK_IDLE)||location.protocol==='file:'||window.embeddedFilm){
     clearTimeout(preloadTimer)
+    clearTimeout(openingDeadline)
     loader.ready()
   }else if(appleVideo){
     // A paused iPhone can suspend its native preloader below our requested
@@ -321,7 +323,8 @@ function failFilm(){
   if(location.hash==='#markets')go('#markets',true,false)
 }
 video.addEventListener('error',()=>{
-  if(stopStream&&video.error)retryNative()
+  if(video.error&&enhanced())retryHD()
+  else if(stopStream&&video.error)retryNative()
   else failFilm()
 })
 
@@ -412,6 +415,7 @@ async function unpack(variant){
 }
 let currentVariant
 function unloadFilm(){
+  clearTimeout(openingDeadline)
   if(priming)video.pause()
   clearPriming()
   stopStream?.()
@@ -432,6 +436,19 @@ function retryNative(){
   unloadFilm()
   loadFilm(true)
 }
+function enhanced(){
+  return quality==='-2160'||quality==='-1080'
+}
+// A fast connection estimate doesn't guarantee a smooth 4K decode. A real
+// decoder error or a stalled opening gets a single retry at the lighter HD
+// resolution before the existing native-player and still-image fallbacks.
+function retryHD(){
+  if(still||!enhanced())return
+  pause()
+  unloadFilm()
+  quality=''
+  loadFilm()
+}
 async function loadFilm(nativeOnly=false){
   if(still||video.hasAttribute('src'))return
   const variant=currentVariant
@@ -443,10 +460,14 @@ async function loadFilm(nativeOnly=false){
   warming=loader.active
   if(warming)loader.progress(0)
   if(!window.embeddedFilm){
-    const name='journey-'+variant+(light?'-540':'')+'.mp4'
+    if(enhanced()&&!streamFor('journey-'+variant+quality+'.mp4'))quality=''
+    const name='journey-'+variant+quality+'.mp4'
     const stream=streamFor(name)
+    if(warming&&enhanced()&&!appleVideo){
+      openingDeadline=setTimeout(()=>{if(loader.active)retryHD()},5500)
+    }
     if(!nativeOnly&&!appleVideo)stopStream=startStream(video,stream,duration,checkBuffer,retryNative,loader)
-    bufferTarget=openingBuffer(stopStream&&stream,light)
+    bufferTarget=openingBuffer(stopStream&&stream,quality==='-540')
     if(!stopStream){
       video.src=media(name)
       primeAppleVideo()

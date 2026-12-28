@@ -31,7 +31,7 @@ const variants=['Wide','Portrait']
 const streams={}
 for(const variant of variants){
   const target='journey-'+variant.toLowerCase()
-  for(const suffix of ['','-540']){
+  for(const suffix of web?['','-540','-1080','-2160']:['','-540']){
     const name=target+suffix
     const mp4=await readFile('film/output/Dhira-Scroll-'+variant+suffix+'.mp4')
     await publish(name+'.mp4',mp4)
@@ -50,8 +50,9 @@ for(const variant of variants){
       // Individual files also let a jump or interrupted transfer resume
       // at a keyframe without re-downloading the preceding footage.
       const body=name+'-stream.m4s'
-      await publish(body,Buffer.concat(segments.slice(suffix?0:1)))
-      streams[name+'.mp4']={variant,codec,seconds,sizes,start:!suffix,body:urls[body],urls:files}
+      const start=suffix!=='-540'
+      await publish(body,Buffer.concat(segments.slice(start?1:0)))
+      streams[name+'.mp4']={variant:start?variant+suffix:variant,codec,seconds,sizes,start,body:urls[body],urls:files}
     }
   }
   await publish(target+'.webp',await readFile('film/output/Dhira-Background-'+variant+'.webp'))
@@ -83,7 +84,7 @@ if (web) {
     .map(name=>[name,urls[name]]))
   manifest.streams=streams
     const openings=Object.fromEntries(Object.entries(streams).map(([name,{codec,urls:files,start,body}])=>[
-      name.slice('journey-'.length,-4),{codec,href:start?files[0]:body,poster:start?urls[name.replace('.mp4','.webp')]:undefined}
+      name.slice('journey-'.length,-4),{codec,href:start?files[0]:body,poster:start?urls[name.replace(/(-1080|-2160)?\.mp4$/,'.webp')]:undefined}
   ]))
   const head=await build({...shared,entryPoints:['js/preload.js'],format:'iife',write:false,legalComments:'inline',
     define:{__OPENINGS__:JSON.stringify(openings)}})
