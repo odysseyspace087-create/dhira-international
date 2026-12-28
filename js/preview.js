@@ -4,7 +4,8 @@ import {media} from './media'
 // Keep the main decoder and its pending network request intact during a fling.
 export function preparePreview(video,variant,present,refresh){
   const url=media('preview-'+variant+'.mp4')
-  if(!url||navigator.connection?.saveData)return
+  // Keep one decoder on devices with little memory or CPU capacity.
+  if(!url||navigator.connection?.saveData||navigator.hardwareConcurrency<=2||navigator.deviceMemory<=2)return
   const controller=new AbortController()
   const {signal}=controller
   let clip,blob,ready=false,target=-1

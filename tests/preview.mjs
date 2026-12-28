@@ -7,11 +7,11 @@ import {serve} from './http.mjs'
 const server=await serve(),[respond]=server.listeners('request')
 const files=await readdir('dist/static')
 const browser=await chromium.launch({channel:process.env.TEST_CHANNEL||'chrome'})
-async function check(variant,width,height){
-  const prefix='journey-'+variant+'-'
+async function check(variant,width,height,compact=false){
+  const prefix='journey-'+variant+(compact?'-540-':'-')
   const asset=id=>readFile('dist/static/'+files.find(name=>name.startsWith(prefix+id+'-')))
   const body=await asset('stream')
-  const opening=await asset(1)
+  const opening=compact?Buffer.concat([await asset(0),await asset(1)]):await asset(1)
   assert.ok(body.subarray(0,opening.length).equals(opening))
   const gate=Promise.withResolvers()
   let stalled=false,preview=false,previewFirst=false
@@ -36,11 +36,11 @@ async function check(variant,width,height){
   page.setDefaultTimeout(8000)
   server.off('request',respond).on('request',intercept)
   try{
-    await page.addInitScript(()=>{
-      Object.defineProperty(navigator,'connection',{value:{effectiveType:'4g',downlink:10,rtt:40}})
+    await page.addInitScript(compact=>{
+      Object.defineProperty(navigator,'connection',{value:{effectiveType:'4g',downlink:compact?3:10,rtt:40}})
       Object.defineProperty(navigator,'hardwareConcurrency',{value:8})
       Object.defineProperty(navigator,'deviceMemory',{value:8})
-    })
+    },compact)
     await page.route('**/api/business*',r=>r.fulfill({json:[]}))
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'domcontentloaded'})
     await page.waitForFunction(()=>{
@@ -74,7 +74,7 @@ async function check(variant,width,height){
     await page.waitForFunction(recovered,src)
     await page.waitForTimeout(300)
     assert.ok(await page.evaluate(recovered,src),'The recovered frame should stay put')
-    console.log(variant,'preview covered forward and reverse jumps and returned to the precise 720p frame.')
+    console.log(variant,compact?540:720,'preview covered jumps and returned to the precise frame.')
   }finally{
     gate.resolve()
     await page.close()
@@ -84,6 +84,7 @@ async function check(variant,width,height){
 try{
   await check('wide',1366,768)
   await check('portrait',390,844)
+  await check('portrait',390,844,true)
 }finally{
   server.close()
   server.closeAllConnections()

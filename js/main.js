@@ -512,7 +512,7 @@ async function loadFilm(nativeOnly=false){
     }
     if(!nativeOnly&&!appleVideo)stopStream=startStream(video,stream,duration,checkBuffer,retryNative,loader,()=>preview?.prime())
     if(stopStream&&warming){
-      if(quality!=='-540')preview=preparePreview(video,variant,present,()=>{
+      preview=preparePreview(video,variant,present,()=>{
         seek(!scrub.tween.isActive())
         checkBuffer()
       })

@@ -46,7 +46,8 @@ try{
       throw Error('Missing compact cache entries')
     })
     assert.deepEqual(requests.map(r=>r[1]).filter(Boolean),['bytes='+prefix.length+'-'])
-    assert.equal(requests.filter(([path])=>!path.includes('stream')).length,valid?0:15)
+    assert.ok(requests.filter(([path])=>path.includes('/preview-')).length<=1)
+    assert.equal(requests.filter(([path])=>path.includes('/journey-')&&!path.includes('stream')).length,valid?0:15)
     await (await ctx.newCDPSession(first)).send('Network.clearBrowserCache')
     await first.close()
     requests.length=0

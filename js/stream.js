@@ -182,7 +182,7 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader,prim
       yield part
       if(i===count-1)return
     }
-    if(start&&position()===0){
+    if(position()===0){
       await primePreview()
       if(transfer.signal.aborted)return
     }
