@@ -15,6 +15,17 @@ export function segmentFilm(bytes){
     s.is_sync!==(i%6===0)
   ))throw Error('Expected 24 seconds of 30 fps video with six-frame GOPs')
 
+  // The high-resolution tracks also supply isolated frames at rest. Keep
+  // the AVC decoder configuration and byte boundaries out of the player JS.
+  let detail
+  if(Math.min(track.video.width,track.video.height)>=1080){
+    const box=bytes.indexOf('avcC')-4
+    const last=samples.at(-1)
+    if(box<0||samples.some((s,i)=>i&&samples[i-1].offset+samples[i-1].size!==s.offset))
+      throw Error('Expected a single contiguous AVC video track')
+    detail={codec:track.codec,description:bytes.subarray(box+8,box+bytes.readUInt32BE(box)).toString('base64'),
+      offsets:[...samples.map(s=>s.offset),last.offset+last.size]}
+  }
   const segments=[]
   file.onSegment=(_id,_user,data,end)=>{
     if(end!==(segments.length+1)*frames)throw Error('Unexpected film segment boundary')
@@ -28,5 +39,5 @@ export function segmentFilm(bytes){
   file.flush()
   if(segments.length*frames!==samples.length)throw Error('Incomplete film segmentation')
   segments[0]=Buffer.concat([init,segments[0]])
-  return {width:track.video.width,height:track.video.height,codec:track.codec,seconds:frames/fps,segments}
+  return {width:track.video.width,height:track.video.height,codec:track.codec,seconds:frames/fps,segments,detail}
 }

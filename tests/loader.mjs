@@ -135,7 +135,12 @@ try{
   await session.send('Network.enable')
   await session.send('Network.emulateNetworkConditions',{offline:false,latency:150,downloadThroughput:200000,uploadThroughput:100000})
   const sources=new Set()
-  mobile.on('request',r=>{if(movie.test(r.url()))sources.add(r.url())})
+  let mobileRequests=0
+  mobile.on('request',r=>{
+    if(!movie.test(r.url()))return
+    mobileRequests++
+    sources.add(r.url())
+  })
   await mobile.goto(url,{waitUntil:'domcontentloaded'})
   const state=await (await mobile.waitForFunction(()=>{
     if(document.documentElement.classList.contains('film-loading'))return false
@@ -152,6 +157,7 @@ try{
     // The device should keep the same quality when switching to landscape.
     await session.send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1})
     await mobile.waitForLoadState('networkidle')
+    assert.equal(mobileRequests,1,'A compact video must not race a duplicate preload')
     sources.clear()
     await mobile.setViewportSize({width:844,height:390})
     await mobile.waitForFunction(()=>{

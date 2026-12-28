@@ -11,7 +11,7 @@ try{
   await page.addInitScript(()=>{
     Object.defineProperty(navigator,'hardwareConcurrency',{value:8})
     Object.defineProperty(navigator,'deviceMemory',{value:8})
-    Object.defineProperty(navigator,'connection',{value:{effectiveType:'4g',downlink:10}})
+    Object.defineProperty(navigator,'connection',{value:{effectiveType:'4g',downlink:24}})
   })
   await mkdir('tests/screens',{recursive:true})
   const errors=[]

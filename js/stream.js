@@ -123,7 +123,7 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
   async function fetchPart(i,job){
     job.request=new AbortController()
     try{
-      const priority=i<=position()+1?'high':'low'
+      const priority=i===position()?'high':'low'
       job.data=await saved(i)
       if(!job.data&&!job.request.signal.aborted){
         // Public fragments need no cookies. Chrome can use a different
@@ -170,9 +170,8 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
     cache=await storage
     if(transfer.signal.aborted)return
     const first=start?1:0
-    // A compact preload is itself the full film. Only look for a saved
-    // prefix when the head has intentionally skipped that preload.
-    for(let i=first;cache&&(start||window.dhiraOpening?.returning)&&i<count;i++){
+    // Resume at the first gap if a previous visit saved only a prefix.
+    for(let i=first;cache&&i<count;i++){
       const part=await saved(i)
       if(transfer.signal.aborted)return
       if(!part){
@@ -190,7 +189,7 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
       // Separate the public continuation from the connection that carried
       // HTML and supporting assets. Compact preloads keep their original mode.
       const credentials=start?'omit':'same-origin'
-      for await(const part of readParts(body,sizes.slice(first),transfer.signal,'low',{progress,credentials,idleMs:start?1500:3500})){
+      for await(const part of readParts(body,sizes.slice(first),transfer.signal,'auto',{progress,credentials,idleMs:start?2600:3500})){
         save(loaded,part)
         yield part
       }
@@ -242,10 +241,10 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
     }
   }
   function fill(){
-    if(!buffer||signal.aborted||buffer.updating||document.hidden)return
+    if(!buffer||signal.aborted||buffer.updating||document.hidden||source.readyState==='ended')return
     const first=position()
     if(!transfer.signal.aborted){
-      if(loaded&&first>=loaded+3)stopTransfer()
+      if(loaded&&first>loaded)stopTransfer()
       else{
         if(busy||paintFirst&&loaded===1&&first===0&&(video.readyState<2||video.seeking))return
         return nextFragment()
@@ -261,8 +260,10 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
       retire(farthest)
     }
     let ready,complete=true
+    // Cover both sides of a jump first so reversing needs no new round trip.
     for(let offset=0;offset<count;offset++){
-      const i=(first+offset)%count
+      const distance=offset%2===1?(offset+1)/2:-offset/2
+      const i=first<2?(first+offset)%count:(first+distance+count)%count
       if(cached(i))continue
       complete=false
       let job=jobs.get(i)

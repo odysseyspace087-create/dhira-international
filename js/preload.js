@@ -28,14 +28,17 @@ if(document.documentElement.classList.contains('film-loading')&&window.MediaSour
       image.href=poster
       document.head.append(image)
     }
-    const link=document.createElement('link')
-    link.rel='preload'
-    link.as='fetch'
-    link.crossOrigin='anonymous'
-    // Discover the stream early, but let the logo, styles and player arrive first.
-    link.fetchPriority=compact?'low':'high'
-    link.href=href
     window.dhiraOpening={href,key,returning,poster,start:performance.now()}
-    if(!compact||!returning)document.head.append(link)
+    // Compact streams use a single full response. Some browsers cannot
+    // reuse an unfinished preload and download that entire file twice.
+    if(!compact){
+      const link=document.createElement('link')
+      link.rel='preload'
+      link.as='fetch'
+      link.crossOrigin='anonymous'
+      link.fetchPriority='high'
+      link.href=href
+      document.head.append(link)
+    }
   }
 }

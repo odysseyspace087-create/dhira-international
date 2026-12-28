@@ -52,8 +52,9 @@ export function compactFilm(){
   // Fresh profiles may report a conservative default even on a fast
   // connection. Confirm it against actual document latency before preload.
   const nav=performance.getEntriesByType('navigation')[0]
-  if(connection?.downlink>0&&connection.downlink<2.4&&nav&&
-    !nav.workerStart&&nav.responseStart-nav.requestStart>=120)return true
+  if(connection?.downlink>0&&connection.downlink<5&&
+    (connection.downlink>=2.4||connection.rtt>=180||
+      (nav&&!nav.workerStart&&nav.responseStart-nav.requestStart>=120)))return true
   // Use measured transfer speed only for non-trivial network samples. Exclude
   // connection setup and cached responses.
   const samples=performance.getEntriesByType('resource').filter(e=>
@@ -70,13 +71,10 @@ export function filmQuality(){
   if(location.protocol==='file:'||window.embeddedFilm)return ''
   const {connection,deviceMemory:memory,hardwareConcurrency:cores}=navigator
   const pixels=Math.max(innerWidth,innerHeight)*devicePixelRatio
-  // Chromium can start a fresh session with a low default estimate. For
-  // a fast 4G-class navigation let the real opening transfer decide.
-  const nav=performance.getEntriesByType('navigation')[0]
-  const fastStart=connection?.effectiveType==='4g'&&nav&&!nav.workerStart&&
-    nav.responseStart-nav.requestStart<120&&!(connection.rtt>150)
-  const speed=fastStart&&connection.downlink<4?Infinity:connection?.downlink||Infinity
-  if(pixels<1400||cores<4||memory<4||speed<4||connection?.saveData)return ''
-  if(pixels>=2400&&!(cores<6||memory<8)&&speed>=8)return '-2160'
+  // A flick can cover three or four seconds of film in one second.
+  // A fast HTML response is not evidence of sustained video throughput.
+  const speed=connection?.downlink||0
+  if(pixels<1400||cores<4||memory<4||speed<24||connection?.saveData)return ''
+  if(pixels>=3000&&cores>=12&&memory>=8&&speed>=60)return '-2160'
   return '-1080'
 }

@@ -4,6 +4,7 @@ import { makeEnquiry } from './enquiry'
 import { createLoader } from './loader'
 import { media, filmQuality, openingBuffer, streamFor, appleTouchVideo } from './media'
 import { startStream } from './stream'
+import { enhanceStillFrames } from './film-detail'
 
 // CSS already pins the stage. Only GSAP's numeric playhead tween is needed.
 gsap.config({autoSleep:20})
@@ -25,6 +26,7 @@ let deferFilm=['#spices','#about','#quote'].includes(location.hash)
 let quality=window.dhiraQuality??filmQuality()
 let openingDeadline
 const appleVideo=appleTouchVideo()
+if(typeof __MEDIA_JSON__==='string')enhanceStillFrames(video)
 const loader=createLoader(failFilm)
 // Keep the still view as the default for reduced motion. On iOS a visitor
 // can explicitly start the film here even after the loader has timed out.
@@ -186,8 +188,9 @@ function watchFrame(){
   frameCallback=video.requestVideoFrameCallback((_,frame)=>{
     frameCallback=undefined
     if(still||playing)return
-    present(frame.mediaTime)
-    if(video.seeking||Math.round(frame.mediaTime*fps)!==requestedFrame)watchFrame()
+    const current=Math.round(frame.mediaTime*fps)===requestedFrame
+    if(current||scrub.tween.isActive())present(frame.mediaTime)
+    if(video.seeking||!current)watchFrame()
   })
 }
 function seek(settled=false){
@@ -195,11 +198,19 @@ function seek(settled=false){
   let frame=Math.min(duration*fps-1,Math.max(0,Math.floor(playhead.time*fps)))
   // Leave a normal seek alone. A fling ending far from an unbuffered seek
   // can redirect it once, instead of issuing a new range request every tick.
-  if(video.seeking&&(!settled||Math.abs(frame-requestedFrame)<fps))return
+  if(video.seeking){
+    const delta=Math.abs(frame-requestedFrame)
+    if(delta<fps&&(!settled||delta<2))return
+    if(!settled){
+      if(video.readyState>=2||performance.now()-seekStart<95)return
+      // A stalled intermediate seek should never hold up a reversal.
+      frame=Math.min(duration*fps-1,Math.floor(progress*duration*fps))
+    }
+  }
   // A slow decoder can land on a nearby keyframe during fast travel. Always
   // resolve to the exact 30 fps target on the final update.
-  if(slowDecoder&&!settled&&Math.abs(frame-requestedFrame)>9&&scrub.tween.isActive()){
-    frame=Math.floor(frame/6)*6
+  if(slowDecoder&&!settled&&Math.abs(frame-requestedFrame)>4&&scrub.tween.isActive()){
+    frame=Math.min(duration*fps-6,Math.round(frame/6)*6)
   }
   if(frame===requestedFrame)return
   requestedFrame=frame
@@ -212,7 +223,7 @@ function seek(settled=false){
     video.currentTime=seconds
   }
 }
-const scrub=gsap.quickTo(playhead,'time',{duration:.22,ease:'power2.out',onUpdate:seek,onComplete:()=>seek(true)})
+const scrub=gsap.quickTo(playhead,'time',{duration:.12,ease:'power2.out',onUpdate:seek,onComplete:()=>seek(true)})
 function jumpTo(seconds){
   scrub.tween.pause()
   playhead.time=seconds
@@ -293,7 +304,8 @@ function checkBuffer(){
 video.addEventListener('progress',checkBuffer)
 video.addEventListener('suspend',checkBuffer)
 video.addEventListener('canplay',checkBuffer)
-video.addEventListener('waiting',()=>{seekStart=0})
+// Keep measuring through a pending seek. A waiting event commonly fires
+// while an expensive frame is decoding, even on a fully buffered track.
 function onFrame(){
   if(still||playing||waitingForPlay()||video.seeking||video.readyState<2)return
   if(priming)clearPriming()
@@ -304,8 +316,9 @@ function onFrame(){
     seekStart=0
   }
   warming=false
-  if(appleVideo||!video.requestVideoFrameCallback||requestedFrame===0)present(video.currentTime)
-  seek()
+  // A paused jump can finish without another compositor callback.
+  if(appleVideo||!video.requestVideoFrameCallback||requestedFrame===0||!scrub.tween.isActive())present(video.currentTime)
+  seek(!scrub.tween.isActive())
   checkBuffer()
 }
 video.addEventListener('loadedmetadata',()=>{

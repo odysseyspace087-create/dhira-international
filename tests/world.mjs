@@ -12,15 +12,15 @@ const browser=await chromium.launch({channel:process.env.TEST_CHANNEL||'chrome'}
 const views=[
   [390,844,720],[320,568,720],[430,932,720],[768,1024,720],[999,800,720],[1000,800,720],
   [1440,900,1080],[1920,810,1080],[810,1440,1080],[844,390,720],[600,340,720],
-  [2560,1440,2160],[1440,2560,2160]
+  [2560,1440,1080],[1440,2560,1080],[3072,1728,2160],[1728,3072,2160]
 ]
 try{
   for(const compact of [false,true]){
     const page=await browser.newPage({serviceWorkers:'block'})
     await page.addInitScript(compact=>{
-      Object.defineProperty(navigator,'hardwareConcurrency',{value:compact?2:8})
+      Object.defineProperty(navigator,'hardwareConcurrency',{value:compact?2:12})
       Object.defineProperty(navigator,'deviceMemory',{value:8})
-      Object.defineProperty(navigator,'connection',{value:{effectiveType:'4g',downlink:10}})
+      Object.defineProperty(navigator,'connection',{value:{effectiveType:'4g',downlink:60}})
     },compact)
     await page.route('**/api/business',r=>r.fulfill({json:[]}))
     for(const [width,height,resolution] of views){

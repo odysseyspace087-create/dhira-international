@@ -37,7 +37,8 @@ for(const variant of variants){
     await publish(name+'.mp4',mp4)
     if(web){
       const {segmentFilm}=await import('./film/segments.mjs')
-      const {codec,seconds,segments}=segmentFilm(mp4)
+      const {codec,seconds,segments,detail}=segmentFilm(mp4)
+      if(detail)await publish(name+'.json',Buffer.from(JSON.stringify(detail)))
       // A small independently playable opening gets the first frame on
       // screen. On constrained connections keep a single uninterrupted
       // stream so the second request can't starve a long first swipe.
