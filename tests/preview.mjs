@@ -7,7 +7,7 @@ import {serve} from './http.mjs'
 const server=await serve(),[respond]=server.listeners('request')
 const files=await readdir('dist/static')
 const browser=await chromium.launch({channel:process.env.TEST_CHANNEL||'chrome'})
-async function check(variant,width,height,compact=false){
+async function check(variant,width,height,compact=false,offline=false){
   const prefix='journey-'+variant+(compact?'-540-':'-')
   const asset=id=>readFile('dist/static/'+files.find(name=>name.startsWith(prefix+id+'-')))
   const body=await asset('stream')
@@ -17,6 +17,11 @@ async function check(variant,width,height,compact=false){
   let stalled=false,preview=false,previewFirst=false
   async function intercept(req,res){
     if(req.url.startsWith('/static/preview-'+variant+'-'))preview=true
+    if(offline&&req.url.startsWith('/static/journey-')&&/\.(m4s|mp4)$/.test(req.url)){
+      await gate.promise
+      if(!res.destroyed)res.writeHead(503).end()
+      return
+    }
     if(req.url.startsWith('/static/'+prefix)&&req.url.endsWith('.m4s')){
       if(!stalled&&req.url.includes('-stream-')&&!req.headers.range){
         previewFirst=preview
@@ -43,6 +48,24 @@ async function check(variant,width,height,compact=false){
     },compact)
     await page.route('**/api/business*',r=>r.fulfill({json:[]}))
     await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'domcontentloaded'})
+    if(offline){
+      await page.waitForFunction(()=>{
+        const v=document.querySelector('.film video')
+        return !document.documentElement.classList.contains('film-loading')&&v.videoWidth===360&&v.readyState>=2
+      })
+      for(const seconds of [23.45,3]){
+        await page.evaluate(t=>{
+          const rail=document.querySelector('.journey')
+          scrollTo({top:rail.offsetTop+(rail.offsetHeight-rail.querySelector('.stage').offsetHeight)*t/24,behavior:'instant'})
+        },seconds)
+        await page.waitForFunction(t=>{
+          const v=document.querySelector('.film video')
+          return !v.seeking&&Math.abs(v.currentTime-t)<.08
+        },seconds)
+      }
+      console.log('The compact player used the downloaded preview when all primary video traffic was blocked.')
+      return
+    }
     await page.waitForFunction(()=>{
       const v=document.querySelector('.film video:first-of-type')
       return !document.documentElement.classList.contains('film-loading')&&v.buffered.length&&
@@ -85,6 +108,7 @@ try{
   await check('wide',1366,768)
   await check('portrait',390,844)
   await check('portrait',390,844,true)
+  await check('portrait',390,844,true,true)
 }finally{
   server.close()
   server.closeAllConnections()

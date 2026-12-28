@@ -65,6 +65,12 @@ export function preparePreview(video,variant,present,refresh){
       }finally{clearTimeout(timer)}
     },
     get ready(){return ready},
+    // Transfer URL ownership to the native player if the stream fails.
+    takeURL(){
+      const url=blob
+      blob=null
+      return url
+    },
     get active(){return target>=0},
     follow(seconds){
       if(!ready||buffered(seconds))return false

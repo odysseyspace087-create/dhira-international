@@ -476,9 +476,16 @@ function unloadFilm(){
 }
 function retryNative(){
   if(!stopStream)return
+  const local=preview?.takeURL()
   pause()
   unloadFilm()
-  loadFilm(true)
+  // A compact stream can stall before delivering even its first fragment.
+  // Prefer the complete copy already on the device to another network retry.
+  if(local){
+    warming=loader.active
+    bufferTarget=openingBuffer(false)
+    video.src=local
+  }else loadFilm(true)
 }
 function enhanced(){
   return quality==='-2160'||quality==='-1080'
@@ -519,6 +526,7 @@ async function loadFilm(nativeOnly=false){
       if(!enhanced()){
         openingDeadline=setTimeout(()=>{
           if(loader.active&&!warming&&!video.seeking&&video.readyState>=2&&requestedFrame>=0)loader.ready()
+          else if(loader.active&&preview?.ready)retryNative()
         },5500)
       }
     }
