@@ -14,11 +14,12 @@ async function check(variant,width,height){
   const opening=await asset(1)
   assert.ok(body.subarray(0,opening.length).equals(opening))
   const gate=Promise.withResolvers()
-  let stalled=false,preview=false
+  let stalled=false,preview=false,previewFirst=false
   async function intercept(req,res){
     if(req.url.startsWith('/static/preview-'+variant+'-'))preview=true
     if(req.url.startsWith('/static/'+prefix)&&req.url.endsWith('.m4s')){
       if(!stalled&&req.url.includes('-stream-')&&!req.headers.range){
+        previewFirst=preview
         stalled=true
         res.writeHead(200,{'Content-Type':'video/iso.segment','Content-Length':body.length})
         res.write(opening)
@@ -48,6 +49,7 @@ async function check(variant,width,height){
         Math.abs(v.buffered.end(0)-2.4)<.02&&document.querySelector('.film-preview')?.readyState>=2
     })
     assert.ok(stalled&&preview)
+    assert.ok(previewFirst,'The preview must get a head start on the large transfer')
     assert.ok(await page.evaluate(()=>performance.now()-performance.getEntriesByType('resource')
       .find(r=>r.name.includes('/preview-')).responseEnd<2000),'A decoded preview should unlock the animation promptly')
     const src=await page.locator('.film video:first-of-type').evaluate(v=>v.currentSrc)

@@ -7,9 +7,8 @@ export function preparePreview(video,variant,present,refresh){
   if(!url||navigator.connection?.saveData)return
   const controller=new AbortController()
   const {signal}=controller
-  let timer,clip,blob,ready=false,target=-1
+  let clip,blob,ready=false,target=-1
   function dispose(){
-    clearTimeout(timer)
     controller.abort()
     if(blob)URL.revokeObjectURL(blob)
     clip?.remove()
@@ -34,11 +33,9 @@ export function preparePreview(video,variant,present,refresh){
     present(target)
   }
   async function load(){
-    // On fast or cached connections, enough of the full-size film is
-    // already here by the time this runs. Avoid an unnecessary request.
-    if(signal.aborted||buffered(12)||document.hidden)return
+    if(signal.aborted||document.hidden)return
     try{
-      const response=await fetch(url,{signal})
+      const response=await fetch(url,{signal,priority:'high'})
       if(!response.ok)return
       const data=await response.blob()
       if(signal.aborted)return
@@ -57,8 +54,15 @@ export function preparePreview(video,variant,present,refresh){
       clip.src=blob
     }catch{dispose()}
   }
-  video.addEventListener('loadeddata',()=>{timer=setTimeout(load,350)},{once:true,signal})
   return {
+    // Get coverage of the whole timeline before the much larger download
+    // competes for bandwidth. A slow preview must not block that download.
+    async prime(){
+      let timer
+      try{
+        await Promise.race([load(),new Promise(resolve=>{timer=setTimeout(resolve,2200)})])
+      }finally{clearTimeout(timer)}
+    },
     get ready(){return ready},
     get active(){return target>=0},
     follow(seconds){

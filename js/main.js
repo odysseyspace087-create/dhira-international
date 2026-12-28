@@ -510,9 +510,9 @@ async function loadFilm(nativeOnly=false){
     if(warming&&enhanced()&&!appleVideo){
       openingDeadline=setTimeout(()=>{if(loader.active)retryHD()},5500)
     }
-    if(!nativeOnly&&!appleVideo)stopStream=startStream(video,stream,duration,checkBuffer,retryNative,loader)
-    if(stopStream&&quality!=='-540'&&warming){
-      preview=preparePreview(video,variant,present,()=>{
+    if(!nativeOnly&&!appleVideo)stopStream=startStream(video,stream,duration,checkBuffer,retryNative,loader,()=>preview?.prime())
+    if(stopStream&&warming){
+      if(quality!=='-540')preview=preparePreview(video,variant,present,()=>{
         seek(!scrub.tween.isActive())
         checkBuffer()
       })

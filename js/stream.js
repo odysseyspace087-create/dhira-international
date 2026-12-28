@@ -89,7 +89,7 @@ function openingPaint(video){
   })
 }
 
-export function startStream(video,stream,duration,onBuffer,onFailure,loader){
+export function startStream(video,stream,duration,onBuffer,onFailure,loader,primePreview){
   if(!stream||!window.MediaSource||!window.ReadableStream)return
   const type='video/mp4; codecs="'+stream.codec+'"'
   if(!MediaSource.isTypeSupported(type))return
@@ -181,6 +181,10 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
       }
       yield part
       if(i===count-1)return
+    }
+    if(start&&position()===0){
+      await primePreview()
+      if(transfer.signal.aborted)return
     }
     const progress=fraction=>{
       if(!signal.aborted&&loader.active)loader.progress(Math.min(.99,fraction))
