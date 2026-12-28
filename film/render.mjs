@@ -42,11 +42,11 @@ try{
   page.on('console',m=>console.log(m.text().slice(0,1350)))
   await page.goto(pathToFileURL(html).href)
   await page.addScriptTag({content:output.outputFiles[0].text})
-  await page.evaluate(async([w,h,samples,background])=>{
+  await page.evaluate(async([w,h,samples,background,endingOnly])=>{
     for(const name of ['Manrope','Garamond','EB Garamond'])await document.fonts.load('600 28px "'+name+'"')
     await document.fonts.load('italic 500 28px Garamond')
-    window.render=await Film.prepare(w,h,samples,background)
-  },[w,h,+MSAA,/^(wide|portrait)/.test(PASS)])
+    window.render=await Film.prepare(w,h,samples,background,endingOnly)
+  },[w,h,+MSAA,/^(wide|portrait)/.test(PASS),TIMES?TIMES.split(',').every(t=>+t>=19):+START>=19])
   const frames=TIMES?TIMES.split(',').map(Number):Array.from({length:Math.round((END-START)*FPS)},(_,i)=>i/+FPS+Number(START))
   const start=Date.now(),sheet=[]
   const files=new Set(await readdir(outDir))

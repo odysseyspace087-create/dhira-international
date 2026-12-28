@@ -4,6 +4,14 @@ const urls=typeof __MEDIA_JSON__==='string' ? JSON.parse(__MEDIA_JSON__) : null
 export function media(name){return urls ? urls[name] : 'assets/web/'+name}
 export function streamFor(name){return urls?.streams?.[name]}
 
+// Keep iPhone and iPad on WebKit's native H.264 byte-range player, even
+// where an in-app browser exposes a partial MediaSource implementation.
+// iPadOS can request the desktop version of a site.
+export function appleTouchVideo(){
+  return /iPhone|iPad|iPod/.test(navigator.userAgent)||
+    (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
+}
+
 // Measure seconds of contiguous video gained per second of real time. Start
 // conservatively until we have a sample, but never wait to sample a cache hit.
 export function openingBuffer(stream,compact){

@@ -1,8 +1,8 @@
-import {compactFilm} from './media'
+import {appleTouchVideo,compactFilm} from './media'
 
 // Run in the production head, after the viewport and motion preferences
 // are known. Use the same selection in the player so no other film starts.
-if(document.documentElement.classList.contains('film-loading')&&window.MediaSource){
+if(document.documentElement.classList.contains('film-loading')&&window.MediaSource&&!appleTouchVideo()){
   const variant=matchMedia('(min-aspect-ratio: 5/4)').matches?'wide':'portrait'
   const key='dhira-opening-'+variant
   let compact=compactFilm(),returning=false

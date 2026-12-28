@@ -57,35 +57,48 @@ const fragmentShader=`
   }
 `
 
-export async function prepare(w,h,quality=4,background=false){
+export async function prepare(w,h,quality=4,background=false,endingOnly=false){
   const portrait=background&&w<h
+  const output=document.createElement('canvas')
+  output.width=w;output.height=h
+  const ctx=output.getContext('2d',{alpha:false})
+  const clouds=makeClouds()
+  const atlas=makeAtlas(w,h,portrait)
+  function finish(t,q){
+    ctx.save()
+    if(portrait)ctx.translate((w-h)/2,0)
+    clouds(ctx,(t-18.27)/1.46,portrait?h:w,h)
+    ctx.restore()
+    return output.toDataURL('image/jpeg',q).slice(23)
+  }
+  if(endingOnly)return (t,q=.95)=>{
+    atlas(ctx,t-19)
+    return finish(t,q)
+  }
   const r=new T.WebGLRenderer({powerPreference:'high-performance',antialias:false})
   r.setSize(w,h,false)
   r.shadowMap.enabled=true;r.shadowMap.type=T.PCFShadowMap
   const gl=r.getContext()
   console.log(gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL))
   const rt=new T.WebGLRenderTarget(w,h,{samples:quality,depthTexture:new T.DepthTexture(w,h),colorSpace:T.SRGBColorSpace})
-  const output=document.createElement('canvas')
-  output.width=w;output.height=h
-  const ctx=output.getContext('2d',{alpha:false})
   const uniforms={frame:{value:rt.texture},depth:{value:rt.depthTexture},texel:{value:new T.Vector2(1/w,1/h)},
     clip:{value:new T.Vector2()},lensCentre:{value:new T.Vector2(.5,.5)},focus:{value:0},aperture:{value:0},zoom:{value:0},flare:{value:0}}
   const plane=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({vertexShader,fragmentShader,uniforms,depthWrite:false,depthTest:false}))
   const screen=new T.Scene(),lens=new T.OrthographicCamera(-1,1,1,-1,.1,2)
   lens.position.z=1;screen.add(plane)
-  const shots=[await farm(),await harvest(),freight(),makeAtlas(portrait)]
-  const clouds=makeClouds()
+  const shots=[await farm(),await harvest(),freight()]
   function layer(ix,t,alpha){
+    if(ix===3)return atlas(ctx,t-19)
     const shot=shots[ix],{camera,scene}=shot
     camera.aspect=w/h
-    const p=shot.update(ix===3?t-19:t)||{}
+    const p=shot.update(t)||{}
     let dx=0,dy=0
-    if(w===h||background&&ix!==3){
+    if(w===h||background){
       const box=Q(t,3.94,5.37)*(1-Q(t,7.75,8.68))
       const truck=Q(t,8.82,9.79)*(1-Q(t,11.15,12.24))
       const ship=Q(t,14.6,15.95)*(1-Q(t,16.61,17.68))
       const match=Q(t,7.8,8.56)*(1-Q(t,8.83,9.58))
-      camera.zoom=[.944,.708-.102*box-.116*match,.697-.09*truck-.041*ship-.105*match,.639][ix]
+      camera.zoom=[.944,.708-.102*box-.116*match,.697-.09*truck-.041*ship-.105*match][ix]
       if(portrait){
         // Extend the set below the subject for phone captions.
         camera.zoom=ix===0?1.04:camera.zoom*w/h*.875
@@ -135,10 +148,6 @@ export async function prepare(w,h,quality=4,background=false){
         layer(ix,time,1/(1+i))
       }
     }
-    ctx.save()
-    if(portrait)ctx.translate((w-h)/2,0)
-    clouds(ctx,(t-18.27)/1.46,portrait?h:w,h)
-    ctx.restore()
-    return output.toDataURL('image/jpeg',q).slice(23)
+    return finish(t,q)
   }
 }

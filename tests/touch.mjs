@@ -2,6 +2,8 @@ import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import {resolve} from 'node:path'
 import assert from 'node:assert/strict'
+import {markets} from '../js/content.js'
+import {pinPosition} from '../js/world.js'
 
 const url=process.env.TEST_URL||pathToFileURL(resolve('index.html')).href
 const browser=await chromium.launch({channel:process.env.TEST_CHANNEL||'chrome'})
@@ -51,16 +53,17 @@ try{
   await page.waitForTimeout(450)
   assert.equal(await page.locator('.journey .story.current').getAttribute('data-start'),'19')
   // Use the actual cropped picture rectangle, including its negative left or
-  // top offset. The normalized coordinates are measured on the portrait MP4.
+  // top offset. Tap the rendered coordinates, independently of button layout.
   const box=await page.locator('.film').boundingBox()
   const {width,height}=page.viewportSize()
   assert(box.x<=1&&box.y<=1&&box.x+box.width>=width-1&&box.y+box.height>=height-1,'Film covers the screen')
-  for(const [x,y,market] of [[.195,.272,'Dubai, UAE'],[.805,.287,'Bangladesh']]){
+  for(const place of markets){
+    const [x,y]=pinPosition(place,true),market=place.name
     const tx=box.x+x*box.width,ty=box.y+y*box.height
     assert(tx>=0&&tx<width&&ty>=0&&ty<height,market+' marker visible')
     await page.touchscreen.tap(tx,ty)
     assert.equal(await page.locator('[name=destination]').inputValue(),market)
   }
   assert.deepEqual(errors,[])
-  console.log('Touch scroll, reverse, interruption and both market targets passed.')
+  console.log('Touch scroll, reverse, interruption and all '+markets.length+' market targets passed.')
 }finally{await browser.close()}

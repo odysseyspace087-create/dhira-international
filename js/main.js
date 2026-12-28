@@ -1,8 +1,8 @@
 import { gsap } from 'gsap/gsap-core'
-import { decorate, labelMap } from './decor'
+import { decorate, labelMap, initMapPins } from './decor'
 import { makeEnquiry } from './enquiry'
 import { createLoader } from './loader'
-import { media, compactFilm, openingBuffer, streamFor } from './media'
+import { media, compactFilm, openingBuffer, streamFor, appleTouchVideo } from './media'
 import { startStream } from './stream'
 
 // CSS already pins the stage. Only GSAP's numeric playhead tween is needed.
@@ -23,7 +23,21 @@ const duration=24, fps=30
 let active=0,still=false,failed=false,playing=false,frameId
 let deferFilm=['#spices','#about','#quote'].includes(location.hash)
 const light=window.dhiraCompact??compactFilm()
+const appleVideo=appleTouchVideo()
 const loader=createLoader(failFilm)
+// Keep the still view as the default for reduced motion. On iOS a visitor
+// can explicitly start the film here even after the loader has timed out.
+let optedIn=false
+const enableFilm=document.createElement('button')
+enableFilm.type='button'
+enableFilm.className='btn primary'
+enableFilm.onclick=()=>{
+  failed=false
+  optedIn=true
+  deferFilm=false
+  configure()
+  playButton.focus({preventScroll:true})
+}
 function prepareStaticMap(){
   if(standalone.querySelector('.story'))return
   decorate()
@@ -135,7 +149,8 @@ function selectScene(n){
 }
 all('.advance').forEach(button=>button.onclick=()=>selectScene(active+1))
 $('.scroll-cue').onclick=()=>active<last?selectScene(active+1):go('#spices')
-const syncDestination=makeEnquiry(go)
+initMapPins(pins)
+const syncDestination=makeEnquiry(go,selectScene)
 
 // Drive the captions from the frame that has reached the viewer. The chapter
 // boundaries and the frame for each scene link live beside the copy.
@@ -152,7 +167,11 @@ function present(seconds){
     $('.scroll-caption').textContent=active===last?'Explore spices':'Scroll to explore'
     navigation()
   }
-  pins.classList.toggle('interactive',seconds>=22.35)
+  const inactive=seconds<23
+  if(pins.inert!==inactive){
+    pins.inert=inactive
+    pins.classList.toggle('interactive',!inactive)
+  }
 }
 
 // One outstanding seek at a time. A quick change of direction replaces the
@@ -161,7 +180,8 @@ const playhead={time:0}
 let requestedFrame=-1,frameCallback,warming=false
 let seekStart=0,meanSeek=0,slowDecoder=false
 function watchFrame(){
-  if(!video.requestVideoFrameCallback||frameCallback!==undefined)return
+  // Paused WebKit seeks can finish without a compositor frame callback.
+  if(appleVideo||!video.requestVideoFrameCallback||frameCallback!==undefined)return
   frameCallback=video.requestVideoFrameCallback((_,frame)=>{
     frameCallback=undefined
     if(still||playing)return
@@ -170,7 +190,7 @@ function watchFrame(){
   })
 }
 function seek(settled=false){
-  if(still||playing||warming||document.hidden||video.readyState<1)return
+  if(still||playing||warming||waitingForPlay()||document.hidden||video.readyState<1)return
   let frame=Math.min(duration*fps-1,Math.max(0,Math.floor(playhead.time*fps)))
   // Leave a normal seek alone. A fling ending far from an unbuffered seek
   // can redirect it once, instead of issuing a new range request every tick.
@@ -184,7 +204,7 @@ function seek(settled=false){
   requestedFrame=frame
   // Aim just inside the frame to avoid rounding down to its predecessor.
   const seconds=(frame+.15)/fps
-  if(Math.abs(video.currentTime-seconds)<.001)present(video.currentTime)
+  if(Math.abs(video.currentTime-seconds)<.001||(appleVideo&&frame===0&&video.currentTime<1/fps))present(video.currentTime)
   else{
     watchFrame()
     seekStart=performance.now()
@@ -198,6 +218,49 @@ function jumpTo(seconds){
   seek(true)
 }
 let bufferTarget,stopStream
+let priming,activationTimer,preloadTimer
+// Deep links and rotation have no loading screen. Even when autoplay is
+// denied, the native player may already be able to decode paused seeks.
+function waitingForPlay(){
+  return priming&&(loader.active||!video.paused)
+}
+function clearPriming(){
+  clearTimeout(preloadTimer)
+  clearTimeout(activationTimer)
+  if(!priming)return
+  document.removeEventListener('touchend',priming)
+  loader.activation(null)
+  priming=undefined
+}
+// iOS may load only metadata for a paused MP4. Briefly start muted inline
+// playback, then hand control straight back to the scroll playhead.
+function primeAppleVideo(){
+  if(!appleVideo)return
+  function offerGesture(){
+    if(priming!==start)return
+    if(loader.active)loader.activation(start)
+    else{
+      document.addEventListener('touchend',start,{once:true,passive:true})
+      seek(true)
+    }
+  }
+  function start(){
+    if(priming!==start)return
+    video.play().catch(offerGesture)
+  }
+  priming=start
+  activationTimer=setTimeout(offerGesture,2500)
+  video.load()
+  start()
+}
+video.addEventListener('playing',()=>{
+  if(!priming||video.paused)return
+  clearPriming()
+  video.pause()
+  warming=false
+  seek(true)
+  checkBuffer()
+})
 // Measure only the range containing the frame we will actually show.
 function checkBuffer(){
   if(!loader.active||still||!video.hasAttribute('src'))return
@@ -210,18 +273,28 @@ function checkBuffer(){
   }
   const target=Math.min(bufferTarget(ahead,performance.now()),duration-origin)
   if(!window.embeddedFilm&&target>0&&ahead>0)loader.progress(Math.min(.99,ahead/target))
-  if(warming||video.seeking||requestedFrame<0||video.readyState<2)return
+  if(warming||priming||video.seeking||requestedFrame<0||video.readyState<2)return
   // Native mobile players may cap preload. A MediaSource can be idle
   // between chunks even while the next fetch is running.
-  if(ahead+.001>=target||(!stopStream&&video.networkState===video.NETWORK_IDLE)||location.protocol==='file:'||window.embeddedFilm)
+  if(ahead+.001>=target||(!stopStream&&video.networkState===video.NETWORK_IDLE)||location.protocol==='file:'||window.embeddedFilm){
+    clearTimeout(preloadTimer)
     loader.ready()
+  }else if(appleVideo){
+    // A paused iPhone can suspend its native preloader below our requested
+    // reserve without entering NETWORK_IDLE. Keep the usable decoded frame.
+    clearTimeout(preloadTimer)
+    preloadTimer=setTimeout(()=>{
+      if(loader.active&&!warming&&!priming&&!video.seeking&&video.readyState>=2)loader.ready()
+    },1500)
+  }
 }
 video.addEventListener('progress',checkBuffer)
 video.addEventListener('suspend',checkBuffer)
 video.addEventListener('canplay',checkBuffer)
 video.addEventListener('waiting',()=>{seekStart=0})
 function onFrame(){
-  if(still||playing||video.seeking||video.readyState<2)return
+  if(still||playing||waitingForPlay()||video.seeking||video.readyState<2)return
+  if(priming)clearPriming()
   if(seekStart){
     meanSeek=.8*meanSeek+.2*Math.min(100,performance.now()-seekStart)
     if(meanSeek>31)slowDecoder=true
@@ -229,11 +302,12 @@ function onFrame(){
     seekStart=0
   }
   warming=false
-  if(!video.requestVideoFrameCallback||requestedFrame===0)present(video.currentTime)
+  if(appleVideo||!video.requestVideoFrameCallback||requestedFrame===0)present(video.currentTime)
   seek()
   checkBuffer()
 }
 video.addEventListener('loadedmetadata',()=>{
+  if(waitingForPlay())return
   // Decode through the first group of six frames behind the compass. onFrame
   // then seeks back to the actual scroll position before revealing the film.
   if(warming)video.currentTime=5.15/fps
@@ -282,6 +356,7 @@ function followFilm(_,frame){
 }
 playButton.onclick=()=>{
   if(playing){pause();return}
+  clearPriming()
   scrub.tween.pause()
   if(video.currentTime>=duration-.1)video.currentTime=0
   playing=true
@@ -337,6 +412,8 @@ async function unpack(variant){
 }
 let currentVariant
 function unloadFilm(){
+  if(priming)video.pause()
+  clearPriming()
   stopStream?.()
   stopStream=undefined
   if(frameCallback!==undefined){
@@ -358,14 +435,22 @@ function retryNative(){
 async function loadFilm(nativeOnly=false){
   if(still||video.hasAttribute('src'))return
   const variant=currentVariant
+  if(appleVideo){
+    video.defaultMuted=true
+    video.muted=true
+    video.playsInline=true
+  }
   warming=loader.active
   if(warming)loader.progress(0)
   if(!window.embeddedFilm){
     const name='journey-'+variant+(light?'-540':'')+'.mp4'
     const stream=streamFor(name)
-    if(!nativeOnly)stopStream=startStream(video,stream,duration,checkBuffer,retryNative,loader)
+    if(!nativeOnly&&!appleVideo)stopStream=startStream(video,stream,duration,checkBuffer,retryNative,loader)
     bufferTarget=openingBuffer(stopStream&&stream,light)
-    if(!stopStream)video.src=media(name)
+    if(!stopStream){
+      video.src=media(name)
+      primeAppleVideo()
+    }
     return
   }
   bufferTarget=openingBuffer(false)
@@ -376,6 +461,7 @@ async function loadFilm(nativeOnly=false){
   if(still||variant!==currentVariant||video.hasAttribute('src'))return
   if(!blob?.size)return failFilm()
   video.src=URL.createObjectURL(blob)
+  primeAppleVideo()
   playButton.disabled=false
 }
 if(window.embeddedFilm)document.addEventListener('DOMContentLoaded',()=>{
@@ -386,8 +472,12 @@ function configure(){
   const previous=still?0:progress
   pause()
   scrub.tween.pause()
-  still=failed||reduced.matches||compact.matches||!!navigator.connection?.saveData
+  still=failed||compact.matches||(!optedIn&&(reduced.matches||!!navigator.connection?.saveData))
   document.documentElement.classList.toggle('still',still)
+  if(appleVideo&&still&&!compact.matches){
+    enableFilm.textContent=failed?'Retry animation':'Enable animation'
+    stories[0].querySelector('.actions').append(enableFilm)
+  }else enableFilm.remove()
   if(still||currentVariant!==variant){
     warming=false
     seekStart=meanSeek=0
@@ -415,7 +505,7 @@ function configure(){
     jumpTo(progress*duration)
   }
 }
-reduced.addEventListener('change',configure)
+reduced.addEventListener('change',()=>{optedIn=false;configure()})
 wide.addEventListener('change',configure)
 compact.addEventListener('change',configure)
 configure()

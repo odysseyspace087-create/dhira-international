@@ -36,7 +36,7 @@ for(const [pass,name,w,h,crf,keyint] of options){
     '-c:v','libx264','-preset','fast','-crf',String(crf),'-threads','5',
     '-g',String(keyint),'-keyint_min',String(keyint),'-sc_threshold','0',
     '-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-color_range','tv',
-    '-movflags','+faststart','-metadata','title=Dhira International | From India to Dubai and Bangladesh',target])
+    '-movflags','+faststart','-metadata','title=Dhira International | From India to the world',target])
   const contents=await readFile(target)
   const moov=contents.indexOf('moov'),mdat=contents.indexOf('mdat')
   if(moov===-1||moov>mdat)throw Error('Index not at front')

@@ -1,7 +1,7 @@
 /*!
-Natural Earth 1:50m land (public domain), via world-atlas 2.0.2.
+Natural Earth 1:110m land (public domain), via world-atlas 2.0.2.
 https://www.naturalearthdata.com/ | https://github.com/topojson/world-atlas
-Simplified and clipped to 37-107 E, 15 S-55 N. Closed clockwise [longitude, latitude] rings.
+World map with rings split at the date line.
 
 Copyright 2013-2019 Michael Bostock
 

@@ -1,10 +1,13 @@
 import {chromium} from 'playwright-core'
 import assert from 'node:assert/strict'
-import {resolve} from 'node:path'
-import {pathToFileURL} from 'node:url'
+import {products} from '../js/content.js'
+
 import {mkdir} from 'node:fs/promises'
 
-const url=process.env.TEST_URL||pathToFileURL(resolve('index.html')).href
+process.env.PORT='4371'
+const server=process.env.TEST_URL?null:await (await import('./http.mjs')).serve('dist',4371)
+const url=process.env.TEST_URL||'http://127.0.0.1:4371/'
+const offline=url.startsWith('file:')
 const browser=await chromium.launch({channel:process.env.TEST_CHANNEL||'chrome',headless:true})
 const starts=[0,1.81,4.25,8.75,11.3,15.4,19]
 const duration=24
@@ -74,15 +77,25 @@ async function seekChapter(page,time,index){
   await checkChapter(page,index)
 }
 const failures=[]
-const watch=page=>{
+const submissions=[]
+const watch=async page=>{
   page.on('pageerror',e=>failures.push(e.message))
   page.on('console',m=>{if(m.type()==='error') failures.push(m.text())})
+  // Never submit test buyer details to a real inbox, even with TEST_URL set.
+  await page.route('**/api/business',route=>{
+    if(route.request().method()==='GET')
+      return route.fulfill({json:products.map(p=>({kind:'products',data:{...p,image:p.id}}))})
+    const payload=route.request().postDataJSON()
+    if(payload.op!=='submit')return route.fulfill({json:{}})
+    submissions.push(payload.data)
+    return route.fulfill({status:201,json:{ref:'DHI-ENQ-SMOKE'}})
+  })
 }
 const snap=(page,name)=>page.screenshot({path:'tests/screens/'+name+'.jpg',quality:90})
 await mkdir('tests/screens',{recursive:true})
 try{
-  const page=await browser.newPage()
-  watch(page)
+  const page=await browser.newPage({serviceWorkers:'block'})
+  await watch(page)
   await page.goto(url)
   await checkFilm(page)
   assert.deepEqual(await page.locator('#nav a').evaluateAll(links=>links.map(a=>[a.textContent.trim(),a.hash])),navigation)
@@ -175,16 +188,27 @@ try{
   assert.equal(await page.locator('[name=product]').inputValue(),'Red Chilli')
   assert.equal(await page.locator('[name=destination]').inputValue(),'Dubai, UAE')
   await snap(page,'quote')
+  assert.equal(await page.locator('#enquiry button[type=submit] span').textContent(),offline?'Copy Enquiry':'Send Enquiry')
   await click('button[type=submit]')
   assert(!await page.locator('dialog').isVisible())
+  assert.equal(submissions.length,0)
   for(const [field,value] of Object.entries({name:'Test Buyer',company:'Example',email:'customer@example.org',quantity:'1000',message:'Please provide packaging details.'})){
     await page.locator('[name='+field+']').fill(value)
   }
   await click('button[type=submit]')
-  assert(await page.locator('dialog').isVisible())
-  const preview=await page.locator('dialog pre').textContent()
-  for(const v of ['1000 kg','Red Chilli','Dubai, UAE','customer@example.org'])assert(preview.includes(v))
-  await page.keyboard.press('Escape')
+  if(offline){
+    const copy=await page.locator('dialog[open] pre').textContent()
+    for(const value of ['1000 kg','Red Chilli','Dubai, UAE','customer@example.org'])assert(copy.includes(value))
+    assert.equal(submissions.length,0)
+    await page.keyboard.press('Escape')
+  }else{
+    await page.locator('#enquiry .status:has-text("DHI-ENQ-SMOKE")').waitFor()
+    assert(!await page.locator('dialog').isVisible())
+    assert.equal(submissions.length,1)
+    const {quantity,unit,product,destination,email}=submissions[0]
+    assert.deepEqual([quantity,unit,product,destination,email],['1000','kg','Red Chilli','Dubai, UAE','customer@example.org'])
+    assert.equal(await page.locator('.market[aria-pressed=true]').count(),0)
+  }
   await click('#nav [href="#about"]')
   await settle()
   await snap(page,'about')
@@ -199,7 +223,7 @@ try{
   await settle()
   await page.locator('.film-pins.interactive .market').nth(1).click({timeout:4000})
   assert.equal(await page.locator('[name=destination]').inputValue(),'Bangladesh')
-  assert.equal(await page.locator('[name=product]').inputValue(),'Red Chilli')
+  assert.equal(await page.locator('[name=product]').inputValue(),offline?'Red Chilli':'')
   await snap(page,'mobile-market')
   await page.emulateMedia({reducedMotion:'reduce'})
   await page.waitForTimeout(450)
@@ -209,8 +233,8 @@ try{
   await snap(page,'mobile-static')
   await page.locator('#markets .map-labels .market').nth(0).click({timeout:4000})
   assert.equal(await page.locator('[name=destination]').inputValue(),'Dubai, UAE')
-  const fallback=await browser.newPage()
-  watch(fallback)
+  const fallback=await browser.newPage({serviceWorkers:'block'})
+  await watch(fallback)
   await fallback.goto(url+'#markets')
   await checkFilm(fallback)
   await fallback.waitForFunction(start=>document.querySelector('.journey .story.current')?.dataset.start===start,String(starts.at(-1)))
@@ -224,5 +248,6 @@ try{
   assert.deepEqual(failures,[])
   console.log('Scene controls, navigation, filters, enquiry, mobile, reduced motion and video fallback passed.')
 } finally {
+  server?.close()
   await browser.close()
 }

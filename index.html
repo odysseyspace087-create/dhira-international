@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Dhira International Pvt. Ltd. | Indian Spice Exports</title>
-  <meta name="description" content="Explore Indian spices from Dhira International Pvt. Ltd. and prepare a quotation request for Dubai, Bangladesh or another destination.">
+  <meta name="description" content="Explore Indian spices from Dhira International Pvt. Ltd. and request a quotation for your destination anywhere in the world.">
   <meta name="theme-color" content="#fbf8f1">
   <link rel="icon" href="assets/web/mark.svg">
   <link rel="preload" as="image" href="assets/dhira-logo.jpeg" fetchpriority="high">
@@ -80,16 +80,16 @@
   <main>
     <section class="journey" aria-label="From Indian spices to export markets">
       <div class="stage">
-        <div class="film" aria-hidden="true">
-          <video muted playsinline preload="auto" disablepictureinpicture></video>
-          <div class="film-pins map-labels"><span class="market"></span><span class="market"></span></div>
+        <div class="film">
+          <video aria-hidden="true" muted playsinline webkit-playsinline preload="auto" disablepictureinpicture></video>
+          <div class="film-pins map-labels" role="group" aria-label="Choose an enquiry destination" inert></div>
         </div>
         <div class="wrap stage-inner">
           <div class="stories">
             <div class="story current" data-start="0" data-stop="0">
               <div class="kicker">Dhira International Pvt. Ltd.</div>
               <h1>Indian Spices<br><em>for Global Trade.</em></h1>
-              <p>We export Indian spices to Dubai, Bangladesh and beyond. Follow a red chilli from harvest to shipment.</p>
+              <p>Follow a red chilli from harvest in India to markets around the world.</p>
               <div class="actions">
                 <a class="btn outline" href="#spices">Explore Spices <svg class="i down" aria-hidden="true"><use href="#arrow"/></svg></a>
               </div>
@@ -126,8 +126,8 @@
             </div>
             <div class="story" data-start="19" data-stop="23.45" inert>
               <div class="kicker">Export markets</div>
-              <h2>From India<br><em>to your market.</em></h2>
-              <p>For a quote, tell us which spices you need, the quantity and your destination.</p>
+              <h2>From India<br><em>to the world.</em></h2>
+              <p>Select a destination on the map or enter any city or country in your enquiry.</p>
               <a href="#quote" class="text-link">Request a Quote <svg class="i diagonal" aria-hidden="true"><use href="#arrow"/></svg></a>
             </div>
           </div>
@@ -147,8 +147,8 @@
       </div>
     </section>
     <section id="markets" class="still-markets wrap block" aria-label="Export markets">
-      <div class="art" aria-hidden="true">
-        <svg class="dial" viewBox="0 0 600 600"></svg>
+      <div class="art" role="group" aria-label="Choose an enquiry destination">
+        <svg class="dial" aria-hidden="true" viewBox="0 0 600 600"></svg>
         <div class="static-map"></div>
         <div class="map-labels"></div>
       </div>
@@ -172,7 +172,7 @@
         <div class="about-content">
           <div class="kicker">About Dhira</div>
           <h2>Rooted in India.<br><em>Connected to the world.</em></h2>
-          <p>Dhira International Pvt. Ltd. is an Indian import and export company. We supply Indian spices to international buyers, including those in Dubai and Bangladesh.</p>
+          <p>Dhira International Pvt. Ltd. is an Indian import and export company. We supply Indian spices to buyers around the world.</p>
           <p>Looking for a particular variety or pack size? Tell us what you need, the quantity and the destination so we can prepare a quotation for your business.</p>
           <a href="#quote" class="text-link">Start an enquiry <svg class="i diagonal" aria-hidden="true"><use href="#arrow"/></svg></a>
         </div>
@@ -186,7 +186,7 @@
           <p>Share your requirements for an export quotation. Include any preferences for grade, packaging or delivery in your message.</p>
           <div class="company-contacts"></div>
         </div>
-        <form id="enquiry">
+        <form id="enquiry" method="post">
           <label>Full name<input autocomplete="name" name="name" placeholder="Your name" maxlength="100" required></label>
           <label>Company<input autocomplete="organization" name="company" placeholder="Company name" maxlength="140" required></label>
           <label>Business email<input type="email" autocomplete="email" name="email" placeholder="name@company.com" maxlength="150" required></label>
@@ -195,12 +195,12 @@
           <label>Spice<select name="product" required><option value="">Choose a spice</option></select></label>
           <div class="quantity">
             <label>Quantity<input type="number" min="0.01" step="any" name="quantity" placeholder="Amount" required></label>
-            <label>Unit<select name="unit"><option>kg</option><option>tonnes</option><option>lb</option></select></label>
+            <label>Unit<select name="unit"><option>kg</option><option>tonnes</option><option>lb</option><option>g</option></select></label>
           </div>
           <label class="full">Additional requirements <small>(optional)</small><textarea name="message" maxlength="2500" placeholder="Grade, packaging, delivery date…"></textarea></label>
           <div class="submission full">
-            <button type="submit" class="btn primary"><span>Preview Enquiry</span> <svg class="i" aria-hidden="true"><use href="#arrow"/></svg></button>
-            <p class="status" role="status">Preview and copy your enquiry. Nothing is sent online.</p>
+            <button type="submit" class="btn primary" disabled><span>Send Enquiry</span> <svg class="i" aria-hidden="true"><use href="#arrow"/></svg></button>
+            <p class="status" role="status"></p>
           </div>
         </form>
       </div>

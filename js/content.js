@@ -9,8 +9,17 @@ export const products = [
 ]
 export const markets = [
   {name:'Dubai, UAE', lon:55.27, lat:25.2},
-  {name:'Bangladesh', lon:90.36, lat:23.7}
+  {name:'Bangladesh', lon:90.36, lat:23.7},
+  {name:'Singapore', lon:103.82, lat:1.29},
+  {name:'Mombasa, Kenya', lon:39.67, lat:-4.04},
+  {name:'Yokohama, Japan', lon:139.64, lat:35.45},
+  {name:'Rotterdam, Netherlands', lon:4.48, lat:51.92},
+  {name:'Cape Town, South Africa', lon:18.42, lat:-33.92},
+  {name:'Sydney, Australia', lon:151.21, lat:-33.87},
+  {name:'Santos, Brazil', lon:-46.33, lat:-23.96},
+  {name:'New York, USA', lon:-74, lat:40.71},
+  {name:'Vancouver, Canada', lon:-123.12, lat:49.28}
 ]
 export const origin = {name:'India',lon:77.2,lat:20.2}
-// Add a verified address and a form service that accepts JSON when available.
-export const contact = { email:'', phone:'', endpoint:'' }
+// Optional public contact links. Enquiries go to the site's business API.
+export const contact = { email:'', phone:'' }

@@ -1,34 +1,14 @@
-// The two halves of the chart are painted separately. A raised shoreline
-// follows the same Natural Earth rings as the map on the website.
-import * as T from 'three'
-import {land} from '../js/geography'
+import {MathUtils} from 'three'
+import world from 'world-atlas/countries-50m.json'
+import {mesh} from 'topojson-client'
+import {coastlines} from '../js/coast'
 import {markets,origin} from '../js/content'
-import {routes} from '../js/decor'
+import {chart,chartCentre,chartWidth,arcControl} from '../js/world'
 
-const {smoothstep:s,lerp:mix}=T.MathUtils
-const pi=Math.PI, d=.94, h=.39, width=70*d
-const radiusZ=(x,y)=>-.00365*(x*x+y*y)
-function point(lon,lat,alt=0){
-  const x=(lon-72)*d, y=lat-20
-  return new T.Vector3(x,y,radiusZ(x,y)+alt)
-}
-function paint(w,h,f){
-  const canvas=document.createElement('canvas')
-  canvas.width=w;canvas.height=h
-  f(canvas.getContext('2d'),w,h)
-  const tex=new T.CanvasTexture(canvas)
-  tex.colorSpace=T.SRGBColorSpace
-  tex.anisotropy=4
-  return tex
-}
-function basic(color,opts){ return new T.MeshBasicMaterial({color,toneMapped:false,...opts}) }
-function add(root,geo,mat,x=0,y=0,z=0){
-  const m=new T.Mesh(geo,mat)
-  m.position.set(x,y,z)
-  root.add(m)
-  return m
-}
-
+const {smoothstep:s,lerp:mix}=MathUtils
+const turn=2*Math.PI
+const point=place=>chart(place.lon,place.lat)
+const home=point(origin)
 // A small repeatable field of engraved paper grain and stylised hillshade.
 // It's ornament, not measured elevation data.
 function shading(c,w,isLand){
@@ -63,267 +43,196 @@ function shading(c,w,isLand){
   c.save()
   c.globalCompositeOperation='overlay'
   c.globalAlpha=isLand?.67:.52
-  c.drawImage(surface,0,0,w,w)
+  for(let x=0;x<2;x++)c.drawImage(surface,x*w/2,0,w/2,w/2)
   c.restore()
 }
-function paper(isLand){
-  return paint(2688,2688,(c,w)=>{
-    const unit=w/70, coast=new Path2D()
-    const X=x=>(x-37)*unit,Y=y=>(55-y)*unit
-    for(const ring of land){
-      ring.forEach(([x,y],i)=>i ? coast.lineTo(X(x),Y(y)) : coast.moveTo(X(x),Y(y)))
-      coast.closePath()
+// Paint the chart once, offline. Only the finished MP4 travels to the browser.
+function paper(){
+  const canvas=document.createElement('canvas')
+  const w=canvas.width=4320,h=canvas.height=2160
+  const c=canvas.getContext('2d'),unit=w/400
+  function trace(rings,close=false){
+    const path=new Path2D()
+    for(const ring of rings){
+      ring.forEach(([lon,lat],i)=>{
+        const [x,y]=chart(lon,lat)
+        path[i?'lineTo':'moveTo'](w/2+x*unit,h/2-y*unit)
+      })
+      if(close)path.closePath()
     }
-    c.lineJoin='round'
-    const edge=(width,style)=>{c.strokeStyle=style;c.lineWidth=width*unit;c.stroke(coast)}
-    const colors=isLand ? ['#fff2d4','#e7ce9d','#b28859'] : ['#156078','#093c50','#071f34']
-    const wash=c.createRadialGradient(X(70),Y(21),0,X(70),Y(21),w*.55)
-    colors.forEach((color,i)=>wash.addColorStop(i/2,color))
-    c.fillStyle=wash
-    c.fillRect(0,0,w,w)
-    shading(c,w,isLand)
-    if(!isLand){
-      for(let i=20;i>0;i--)edge(.3+i*.29,'#58c9bf0a')
-      for(let i=1;i<=4;i++)edge(1.1+.49*i,'#b4e8d412')
-      c.save()
-      c.translate(.19*unit,.49*unit)
-      for(let i=1;i<=15;i++)edge(i*.11,'#00152818')
-      c.restore()
-      edge(.67,'#00152577')
-    }
-    // Meridian crossings and the finer chart graduations.
-    for(let j=0;j<2;j++){
-      c.beginPath()
-      const step=j?10:5
-      for(let lon=40;lon<107;lon+=step){
-        c.moveTo(X(lon),0); c.lineTo(X(lon),w)
-      }
-      for(let lat=-10;lat<=55;lat+=step){
-        c.moveTo(0,Y(lat));c.lineTo(w,Y(lat))
-      }
-      c.lineWidth=j?1.2:1
-      c.strokeStyle=isLand?'#8a542420':'#bee4dc2a'
-      c.stroke()
-    }
-    c.fillStyle=isLand?'#7d532761':'#d4eee978'
-    for(let lon=40;lon<107;lon+=5)for(let lat=-10;lat<55;lat+=5){
-      c.fillRect(X(lon)-.14*unit,Y(lat)-1,.28*unit,2)
-      c.fillRect(X(lon)-1,Y(lat)-.14*unit,2,.28*unit)
-    }
-    if(isLand){
-      edge(.24,'#a36c38')
-      edge(.143,'#fff2ae')
-      edge(.045,'#b88a49')
-      c.globalCompositeOperation='destination-in'
-      c.fillStyle='white';c.fill(coast)
-    }else{
-      c.fillStyle='#bfdfdc99';c.textAlign='center'
-      c.font='600 17px Manrope, Arial';c.letterSpacing='5px'
-      c.fillText('ARABIAN SEA',X(65.5),Y(12.2))
-      c.fillText('BAY OF BENGAL',X(89),Y(11.8))
-      // An engraved wind rose with concentric brass scales.
-      c.translate(X(56.6),Y(8.4));c.scale(unit,unit)
-      c.strokeStyle='#e2c38e92'
-      for(const r of [1.8,2.36,2.5,2.54]){
-        c.beginPath(); c.lineWidth=.024;c.arc(0,0,r,0,pi*2);c.stroke()
-      }
-      for(let i=0;i<120;i++){
-        c.beginPath()
-        c.moveTo(0,-2.36);c.lineTo(0,i%5===0?-2.1:-2.27);c.stroke()
-        c.rotate(pi/60)
-      }
-      for(let i=0;i<8;i++){
-        c.beginPath()
-        c.moveTo(-.32,-.32);c.lineTo(0,i%2?-1.5:-2.15);c.lineTo(.32,-.32)
-        c.lineTo(0,0);c.closePath()
-        c.stroke()
-        c.fillStyle='#e8c99199'
-        c.beginPath();c.moveTo(0,0);c.lineTo(-.32,-.32);c.lineTo(0,i%2?-1.5:-2.15);c.fill()
-        c.rotate(pi/4)
-      }
-    }
-  })
-}
-function surface(scene){
-  for(const isLand of [false,true]){
-    const g=new T.PlaneGeometry(width,70,120,120)
-    const a=g.attributes.position
-    for(let i=0;i<a.count;i++)a.setZ(i,radiusZ(a.getX(i),a.getY(i)))
-    add(scene,g,basic(0xffffff,{map:paper(isLand),alphaTest:.45}),0,0,isLand?h:0)
+    return path
   }
-  const triangles=[]
-  for(const ring of land)for(let i=1;i<ring.length;i++){
-    const a=point(...ring[i-1]),b=point(...ring[i])
-    const q=[a.x,a.y,a.z+h],p=[b.x,b.y,b.z+h]
-    triangles.push(...a,...b,...q,...q,...b,...p)
+  const rings=coastlines(world)
+  const coast=trace(rings,true)
+  const shelf=trace(rings.filter(r=>r.length>60),true)
+  const borders=trace(mesh(world,world.objects.countries,(a,b)=>a!==b).coordinates)
+  const stroke=(path,weight,color)=>{
+    c.lineWidth=unit*weight
+    c.strokeStyle=color
+    c.stroke(path)
   }
-  const g=new T.BufferGeometry()
-  g.setAttribute('position',new T.Float32BufferAttribute(triangles,3))
-  g.computeVertexNormals()
-  add(scene,g,new T.MeshStandardMaterial({color:0xa47243,metalness:.2,roughness:.48,side:T.DoubleSide}))
+  c.lineJoin='round'
+  // Fade into the deep ocean at the edges of the chart.
+  const wash=c.createRadialGradient(w*.52,h*.37,0,w*.5,h*.48,w*.51)
+  wash.addColorStop(0,'#186675')
+  wash.addColorStop(.45,'#104459')
+  wash.addColorStop(1,'#041929')
+  c.fillStyle=wash
+  c.fillRect(0,0,w,h)
+  shading(c,w,false)
+  const graticules=[]
+  for(let lon=-180;lon<=180;lon+=15)
+    graticules.push(Array.from({length:91},(_,i)=>[lon,i*2-90]))
+  for(let lat=-90;lat<=90;lat+=15)graticules.push([[-180,lat],[180,lat]])
+  const grid=trace(graticules)
+  stroke(grid,.17,'#b3ebdf3c')
+  c.fillStyle='#d1eee85c'
+  for(let i=-165;i<=165;i+=15)for(let j=-75;j<=75;j+=15){
+    const [x,y]=chart(i,j)
+    c.fillRect(w/2+unit*x-8,h/2-unit*y-1.5,16,3)
+    c.fillRect(w/2+unit*x-1.5,h/2-unit*y-8,3,16)
+  }
+  for(const r of [9,7,5,3])stroke(shelf,r,'#5edcc31d')
+  stroke(shelf,4.5,'#d6fff628')
+  c.save()
+  c.translate(3,9)
+  stroke(coast,1.6,'#02162877')
+  c.restore()
+  const gold=c.createLinearGradient(w*.32,h*.1,w*.4,h*.85)
+  gold.addColorStop(0,'#b2834a')
+  gold.addColorStop(.24,'#e6c78b')
+  gold.addColorStop(.53,'#f4dfac')
+  gold.addColorStop(1,'#b37a43')
+  c.fillStyle=gold
+  c.fill(coast,'evenodd')
+  c.save()
+  c.clip(coast,'evenodd')
+  shading(c,w,true)
+  stroke(grid,.14,'#92603636')
+  stroke(borders,.22,'#73432278')
+  c.restore()
+  stroke(coast,.76,'#8c5729')
+  stroke(coast,.39,'#fff0ba')
+  // Soften the southern ice shelf behind the site's copy.
+  c.globalCompositeOperation='destination-in'
+  for(const horizontal of [true,false]){
+    const grad=c.createLinearGradient(0,0,horizontal?w:0,horizontal?0:h)
+    for(const [offset,alpha] of [[0,0],[horizontal?.07:.09,1],[horizontal?.93:.77,1],[horizontal?1:.935,0]])
+      grad.addColorStop(offset,'rgba(0,0,0,'+alpha+')')
+    c.fillStyle=grad
+    c.fillRect(0,0,w,h)
+  }
+  return canvas
 }
 
-function glowTexture(){
-  return paint(256,256,c=>{
-    const shade=c.createRadialGradient(128,128,0,128,128,128)
-    shade.addColorStop(0,'#fff');shade.addColorStop(.18,'#ffbf4fa9')
-    shade.addColorStop(.53,'#ff9d372b');shade.addColorStop(1,'#ff981300')
-    c.fillStyle=shade;c.fillRect(0,0,256,256)
+function disc(c,[x,y],r,color,stroke,line=1){
+  c.beginPath()
+  c.arc(x,y,r,0,turn)
+  if(color){c.fillStyle=color;c.fill()}
+  if(stroke){c.strokeStyle=stroke;c.lineWidth=line;c.stroke()}
+}
+function beacon(c,center,r,t){
+  const [x,y]=center
+  const glow=c.createRadialGradient(x,y,0,x,y,4*r)
+  glow.addColorStop(0,'#fffbc0')
+  glow.addColorStop(.25,'#ffce5aaa')
+  glow.addColorStop(1,'#ffa43a00')
+  disc(c,center,4*r,glow)
+  const pulse=(t*.78)%1
+  c.save()
+  c.globalAlpha*=1-pulse
+  disc(c,center,r*(1.25+1.9*pulse),null,'#ffe9a2',r*.23)
+  c.restore()
+  disc(c,center,r*1.18,'#661122','#ffeaac',r*.32)
+  disc(c,center,r*.44,'#fff3bf')
+}
+function compass(c,center,r,t){
+  c.save()
+  c.translate(...center)
+  c.scale(r,r)
+  c.rotate((1-s(t,.07,2.15))*-1.35)
+  disc(c,[0,0],.87,'#5d081e','#fff3b9',.08)
+  disc(c,[0,0],.64,null,'#dfae51',.035)
+  for(let i=0;i<8;i++){
+    const reach=i%2?.8:1.26
+    for(const direction of [-1,1]){
+      c.beginPath()
+      c.moveTo(0,-reach)
+      c.lineTo(.17*direction,-.16)
+      c.lineTo(0,0)
+      c.fillStyle=direction===1?'#d39238':'#fff2b3'
+      c.fill()
+    }
+    c.rotate(turn/8)
+  }
+  disc(c,[0,0],.19,'#7e0923','#fff2b3',.055)
+  c.restore()
+}
+
+export function makeAtlas(w,h,portrait){
+  const texture=paper()
+  const width=chartWidth(portrait)
+  const routes=markets.map((place,i)=>{
+    const target=point(place)
+    return {target,control:arcControl(home,target),start:.56+i*.19,duration:.73+i*.078}
   })
-}
-function sprite(parent,map,w,h,mode=T.NormalBlending){
-  const obj=new T.Sprite(new T.SpriteMaterial({map,transparent:true,depthWrite:false,
-    blending:mode,toneMapped:false}))
-  obj.scale.set(w,h,1)
-  parent.add(obj)
-  return obj
-}
-const brass=()=>new T.MeshStandardMaterial({color:0xe9ad52,roughness:.26,metalness:.32})
-function marker(scene,place,index,glow,background){
-  const at=point(place.lon,place.lat,h+.12)
-  const root=new T.Group()
-  scene.add(root);root.position.copy(at)
-  const radius=index===0?1.03:.66
-  const gold=brass()
-  const disk=(r,z,tint)=>add(root,new T.CylinderGeometry(r,r,.18,64).rotateX(pi/2),
-      tint,0,0,z)
-  disk(radius,.035,gold)
-  disk(radius*.91,.095,basic(0x78152a))
-  add(root,new T.TorusGeometry(radius,.052,8,80),gold,0,0,.14)
-  if(index===0){
-    disk(radius*.81,.108,basic(0xffefce))
-    for(const [r,phase,color] of [[.76,pi/4,0xb68028],[.97,0,0x850e29]]){
-      const vs=[]
-      for(let i=0;i<4;i++){
-        const a=phase+i*pi/2,u=r*Math.sin(a),v=r*Math.cos(a)
-        vs.push(0,0,.51, u,v,.215, .18*(u-v),.18*(u+v),.24,
-                0,0,.51, .18*(u+v),.18*(v-u),.24, u,v,.215)
+  return (c,t)=>{
+    c.save()
+    c.fillStyle='#041929'
+    c.fillRect(0,0,w,h)
+    const pull=s(t,.14,3.24)
+    const zoom=Math.pow(portrait?6:5,1-pull)
+    const scale=w/width*zoom
+    const cx=w*.5-scale*home[0]*(1-pull)
+    const cy=h*chartCentre(portrait)+scale*mix(home[1],12,pull)
+    const screen=([x,y])=>[cx+x*scale,cy-y*scale]
+    const from=screen(home)
+    const unit=(portrait?w/710:w/1280)*Math.sqrt(zoom)
+    c.imageSmoothingQuality='high'
+    c.drawImage(texture,cx-200*scale,cy-100*scale,400*scale,200*scale)
+    c.lineCap='round'
+    // Evaluate each Bézier up to its moving tip so the light follows the line.
+    const pins=[]
+    for(const {target,control,start,duration} of routes){
+      const u=s(t,start,start+duration)
+      if(!u)continue
+      const [a,b]=screen(control),[x,y]=screen(target)
+      const p=mix(from[0],a,u),q=mix(from[1],b,u)
+      const tip=[mix(p,mix(a,x,u),u),mix(q,mix(b,y,u),u)]
+      c.beginPath()
+      c.moveTo(...from)
+      c.quadraticCurveTo(p,q,...tip)
+      for(const [weight,ink] of [[4.6,'#57111199'],[2.8,'#9f3810'],[1.46,'#ffed99']]){
+        c.strokeStyle=ink
+        c.lineWidth=weight*unit
+        c.stroke()
       }
-      const geo=new T.BufferGeometry()
-      geo.setAttribute('position',new T.Float32BufferAttribute(vs,3));geo.computeVertexNormals()
-      add(root,geo,new T.MeshStandardMaterial({color,side:T.DoubleSide,roughness:.55}))
+      if(u<1){
+        c.shadowColor='#ffc742'
+        c.shadowBlur=12*unit
+        disc(c,tip,3.2*unit,'#fffbd4')
+        c.shadowBlur=0
+      }else pins.push([[x,y],t-start-duration])
     }
-    add(root,new T.SphereGeometry(.137,16,12),gold,0,0,.5)
-  }else{
-    add(root,new T.SphereGeometry(.265,24,14),basic(0xffe6a0),0,0,.185)
-  }
-  const ripple=add(root,new T.RingGeometry(.964,1,96),basic(0x9f5026,{transparent:true,depthWrite:false}),0,0,.004)
-  const gleam=sprite(root,glow,4,4,T.AdditiveBlending)
-  gleam.position.z=.62
-  const map=paint(1024,228,(c,w,h)=>{
+    for(const [location,age] of pins)
+      beacon(c,location,(portrait?5.8:5.3)*unit*(1+.36*Math.exp(-9*age)),age)
+    compass(c,from,13*unit,t)
+    // The origin title is a close-up cue. Destination labels on the website
+    // are real controls that remain sharp at every viewport size.
+    c.globalAlpha=1-s(t,1.1,2.12)
     c.textAlign='center'
-    c.font='600 147px "EB Garamond", Georgia, serif'
-    const text=place.name.split(',')[0]
-    c.shadowColor='#fff2cf'
-    c.shadowBlur=14
-    c.strokeStyle='#f5e3c8b0';c.lineJoin='round';c.lineWidth=5
-    c.strokeText(text,w/2,155)
-    c.fillStyle='#5d1120'
-    c.fillText(text,w/2,155)
-  })
-  const title=sprite(scene,map,11.6,2.58)
-  title.position.copy(at).add(new T.Vector3([0,1.28,-2.54][index],2.26,.49))
-  if(background){
-    title.scale.multiplyScalar(1.35)
-    title.position.x=at.x+[-1.4,2.32,-4.9][index]
+    c.font='600 '+Math.round(unit*14)+'px Manrope'
+    c.lineWidth=3*unit
+    c.strokeStyle='#042338'
+    c.fillStyle='#ffedbd'
+    c.strokeText('I N D I A',from[0],from[1]+33*unit)
+    c.fillText('I N D I A',from[0],from[1]+33*unit)
+    c.globalAlpha=1
+    const vignette=c.createRadialGradient(w/2,h*.34,0,w/2,h*.34,w*.7)
+    vignette.addColorStop(.27,'#06172800')
+    vignette.addColorStop(1,'#010f1ecd')
+    c.fillStyle=vignette
+    c.fillRect(0,0,w,h)
+    c.restore()
   }
-  title.material.depthTest=false
-  title.renderOrder=5
-  return t=>{
-    const progress=s(t,0,.38)
-    root.visible=t>0
-    root.scale.setScalar(Math.max(.001,progress))
-    title.material.opacity=s(t,.04,.43)
-    const rise=background?[2.9,4.42,4.54][index]:2.21+(index===1?.67:0)
-    title.position.y=at.y+rise-.55*(1-s(t,0,.51))
-    const pulse=(Math.max(t,0)*.74)%1
-    ripple.scale.setScalar(radius*(1.08+pulse*1.23))
-    ripple.material.opacity=.89*(1-pulse)
-    gleam.material.opacity=.74*(1-s(t,.22,.79))
-  }
-}
-function lane(scene,route,glow){
-  // Interpolate the existing schematic sea routes in geographic coordinates.
-  const points=route.map(([x,y],i)=>point(x/.01455+72.25,y/.0154+20,
-        h+.17+1.78*Math.sin(pi*i/(route.length-1))))
-  const curve=new T.CatmullRomCurve3(points)
-  const steps=152
-  const tubes=[]
-  function tube(r,color,opts={}){
-    const g=new T.TubeGeometry(curve,steps,r,8,false)
-    tubes.push(g)
-    return add(scene,g,basic(color,opts))
-  }
-  tube(.128,0x9c531b)
-  const highlight=tube(.087,0xffdd74)
-  highlight.position.z=.098
-  highlight.position.y=.031
-  const aura=tube(.25,0xffaf33,{blending:T.AdditiveBlending,transparent:true,opacity:.23,depthWrite:false})
-  aura.renderOrder=1
-  const head=sprite(scene,glow,4,4,T.AdditiveBlending)
-  head.renderOrder=2
-  const bead=add(scene,new T.SphereGeometry(.17,16,12),basic(0xfff6c4))
-  return p=>{
-    tubes.forEach(g=>g.setDrawRange(0,Math.floor(p*steps)*48))
-    curve.getPointAt(p,bead.position)
-    head.position.copy(bead.position)
-    head.position.z+=.19
-    head.material.opacity=s(p,0,.08)*(1-s(p,.9,1))
-    bead.visible=p>0&&p<.99
-  }
-}
-// Feather the southern part of the portrait chart into a single quiet
-// ocean colour before the geographic dataset ends at 15 degrees south.
-function extendOcean(scene){
-  const wash=paint(8,512,(ctx,w,height)=>{
-    const fade=ctx.createLinearGradient(0,0,0,height)
-    fade.addColorStop(0,'#09364a00')
-    fade.addColorStop(.23,'#09364a24')
-    fade.addColorStop(.69,'#09364aeb')
-    fade.addColorStop(.81,'#09364a')
-    ctx.fillStyle=fade
-    ctx.fillRect(0,0,w,height)
-  })
-  const g=new T.PlaneGeometry(90,26,90,32)
-  const a=g.attributes.position
-  for(let i=0;i<a.count;i++)a.setZ(i,radiusZ(a.getX(i),a.getY(i)-25)+.65)
-  const veil=add(scene,g,basic(0xffffff,{map:wash,transparent:true,depthWrite:false}),0,-25,0)
-  veil.renderOrder=4
-}
-export function makeAtlas(background=false){
-  const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,16/9,.05,148)
-  scene.background=new T.Color(0x09364a)
-  const key=new T.DirectionalLight(0xfff4d8,2.6)
-  key.position.set(-6,8,10)
-  scene.add(key,new T.HemisphereLight(0xfff4e1,0xcbb19d,1.7))
-  surface(scene)
-  if(background){
-    extendOcean(scene)
-    camera.aspect=9/16
-    camera.fov=24.5
-    camera.far=480
-  }
-  const glow=glowTexture()
-  const markers=[origin,...markets].map((a,i)=>marker(scene,a,i,glow,background))
-  const lanes=routes.map(a=>lane(scene,a,glow))
-  return {scene,camera,update(t){
-    const u=1-Math.pow(1-T.MathUtils.clamp(t/2.53,0,1),2.43)
-    const track=s(t,0,2.55)
-    const aim=point(mix(67.7,background?72.81:72.36,track),mix(16.8,19.1,track)+.107*t,-.65*track)
-    const dist=background?12*(215/12)**u+1.46*t:4.8*(50.22/4.8)**u+.51*t
-    const tilt=background?.055+.16*track-.014*t:.06+.293*track-.022*t
-    if(background){
-      // Shift the optical centre up as the altitude increases, without
-      // pointing the lens away from India or skewing the text sprites.
-      camera.setViewOffset(9,16,0,16*.17*u,9,16)
-    }
-    camera.position.copy(aim).add(new T.Vector3(-.85*(1-track),-dist*Math.sin(tilt),dist*Math.cos(tilt)))
-    camera.lookAt(aim)
-    camera.rotateZ(-.23*(1-track)+.007*(t-4))
-    markers[0](t-1.22)
-    markers[1](t-2.99)
-    markers[2](t-3.21)
-    lanes[0](s(t,1.69,3.13))
-    lanes[1](s(t,1.96,3.34))
-  }}
 }

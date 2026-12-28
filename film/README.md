@@ -27,9 +27,34 @@ The background masters have a keyframe every 15 frames. The website copies use a
 | 8.75–11.3 | Match the carton lettering to the truck's container |
 | 11.3–15.4 | Lift and load the container |
 | 15.4–19 | Pull back from the moving vessel through the cloud layer |
-| 19–24 | Trace trade connections to Dubai and Bangladesh |
+| 19–24 | Pull back from India and draw eleven connections across six continents in the website cuts |
 
-The opening uses the project's existing illustrative harvest image. The remaining scenes use animated Three.js geometry, procedural materials, atmosphere and a Natural Earth coastline from the project. The packaging and branded transport are concepts for review. The map shows destinations schematically. It does not document shipping lanes or equipment ownership. The five reference recordings informed the camera work. No frames, audio or website branding from those recordings are included.
+The opening uses the project's existing illustrative harvest image. The remaining scenes use animated Three.js geometry, procedural materials, atmosphere and a Canvas map with public-domain Natural Earth coastlines. The packaging and branded transport are concepts for review. The map shows destinations schematically. It does not document shipping lanes or equipment ownership. The five reference recordings informed the camera work. No frames, audio or website branding from those recordings are included.
+
+## Updating only the website map
+
+The four Dhira-Scroll files contain the global ending. The existing Dhira-Journey review cuts and Dhira-Background editing masters retain their original regional artwork. Running the optimizer on those older masters will restore the old ending. Rebuild the masters first or use the following steps to replace only the last five seconds of the scrolling films.
+
+The frame at 19 seconds is a keyframe. The script checks that the 570 preceding samples are unchanged, decodes each replacement, validates all twenty streaming fragments and backs up the previous films under `.qa` before replacing them. Use the same FFmpeg and libx264 versions as the existing scrolling copies.
+
+```powershell
+$env:REDO = "1"
+$env:START = "19"
+$env:END = "24"
+$env:PASS = "wide"
+$env:W = "1536"
+$env:H = "864"
+node film/render.mjs
+$env:PASS = "portrait"
+$env:W = "720"
+$env:H = "1280"
+node film/render.mjs
+node film/replace-ending.mjs
+node build.mjs
+node build.mjs --web
+node tests/world.mjs
+$env:START = "0"
+```
 
 ## Rebuilding
 

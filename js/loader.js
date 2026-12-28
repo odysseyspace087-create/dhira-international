@@ -3,10 +3,11 @@ export function createLoader(useStill){
   const root=document.documentElement
   const overlay=document.querySelector('#film-loader')
   const ring=overlay.querySelector('.loader-progress')
+  const status=overlay.querySelector('.loader-status')
   const percent=overlay.querySelector('.loader-percent')
   const skip=overlay.querySelector('button')
   const content=document.querySelectorAll('body > :is(.skip,.mast,main,footer)')
-  let timeout,offerSkip,previous
+  let timeout,offerSkip,previous,activate
   clearTimeout(window.filmGuard)
   if(root.classList.contains('film-loading')){
     for(const node of content)node.inert=true
@@ -32,6 +33,25 @@ export function createLoader(useStill){
   return {
     get active(){return root.classList.contains('film-loading')},
     progress,
+    // Only shown if native playback asks for a gesture or fails to start.
+    // The call to play() must run directly inside this button's click.
+    activation(action){
+      if(!action){
+        activate?.remove()
+        activate=undefined
+        status.hidden=false
+      }else if(!activate&&this.active){
+        // Hide the counter while the player waits for a tap.
+        status.hidden=true
+        activate=document.createElement('button')
+        activate.type='button'
+        activate.className='loader-start'
+        activate.textContent='Enable animation'
+        activate.onclick=action
+        skip.before(activate)
+        skip.hidden=false
+      }
+    },
     dismiss(){
       release()
       overlay.remove()

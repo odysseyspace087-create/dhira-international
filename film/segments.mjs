@@ -28,5 +28,5 @@ export function segmentFilm(bytes){
   file.flush()
   if(segments.length*frames!==samples.length)throw Error('Incomplete film segmentation')
   segments[0]=Buffer.concat([init,segments[0]])
-  return {codec:track.codec,seconds:frames/fps,segments}
+  return {width:track.video.width,height:track.video.height,codec:track.codec,seconds:frames/fps,segments}
 }

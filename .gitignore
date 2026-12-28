@@ -6,3 +6,6 @@ tests/screens/
 .DS_Store
 *.zip
 Dhira-International.html
+
+.vercel
+.env*
