@@ -31,6 +31,7 @@ const variants=['Wide','Portrait']
 const streams={}
 for(const variant of variants){
   const target='journey-'+variant.toLowerCase()
+  if(web)await publish('preview-'+variant.toLowerCase()+'.mp4',await readFile('film/output/Dhira-Preview-'+variant+'.mp4'))
   for(const suffix of web?['','-540','-1080','-2160']:['','-540']){
     const name=target+suffix
     const mp4=await readFile('film/output/Dhira-Scroll-'+variant+suffix+'.mp4')
@@ -81,7 +82,7 @@ if (web) {
   // A stable inline lookup avoids a serial request for a shared manifest
   // chunk. Only include media that the JS selects at runtime.
   const manifest=Object.fromEntries(Object.keys(urls).sort()
-    .filter(name=>name.startsWith('journey-')&&!name.endsWith('.m4s')||products.includes(basename(name,'.webp')))
+    .filter(name=>name.startsWith('preview-')||name.startsWith('journey-')&&!name.endsWith('.m4s')||products.includes(basename(name,'.webp')))
     .map(name=>[name,urls[name]]))
   manifest.streams=streams
     const openings=Object.fromEntries(Object.entries(streams).map(([name,{codec,urls:files,start,body}])=>[

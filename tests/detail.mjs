@@ -12,7 +12,7 @@ try{
     const ranges=[],errors=[]
     page.on('pageerror',e=>errors.push(e.message))
     page.on('request',r=>{
-      if(r.url().endsWith('.mp4'))ranges.push(r.headers().range)
+      if(r.url().includes('/journey-')&&r.url().endsWith('.mp4'))ranges.push(r.headers().range)
     })
     await page.addInitScript(()=>{
       Object.defineProperty(navigator,'connection',{value:{effectiveType:'4g',downlink:9,rtt:40}})
@@ -22,7 +22,7 @@ try{
     await page.route('**/api/business',r=>r.fulfill({json:[]}))
     await page.goto(url,{waitUntil:'domcontentloaded'})
     await page.waitForSelector('#film-loader',{state:'detached'})
-    const video=page.locator('.film video')
+    const video=page.locator('.film video:first-of-type')
     const detail=page.locator('.film canvas.film-detail')
     const go=time=>page.evaluate(t=>{
       const rail=document.querySelector('.journey')

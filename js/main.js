@@ -5,6 +5,7 @@ import { createLoader } from './loader'
 import { media, filmQuality, openingBuffer, streamFor, appleTouchVideo } from './media'
 import { startStream } from './stream'
 import { enhanceStillFrames } from './film-detail'
+import { preparePreview } from './preview'
 
 // CSS already pins the stage. Only GSAP's numeric playhead tween is needed.
 gsap.config({autoSleep:20})
@@ -180,7 +181,7 @@ function present(seconds){
 // One outstanding seek at a time. A quick change of direction replaces the
 // target without cancelling the frame that is already being decoded.
 const playhead={time:0}
-let requestedFrame=-1,frameCallback,warming=false
+let requestedFrame=-1,frameCallback,warming=false,preview
 let seekStart=0,meanSeek=0,slowDecoder=false
 function watchFrame(){
   // Paused WebKit seeks can finish without a compositor frame callback.
@@ -189,20 +190,23 @@ function watchFrame(){
     frameCallback=undefined
     if(still||playing)return
     const current=Math.round(frame.mediaTime*fps)===requestedFrame
-    if(current||scrub.tween.isActive())present(frame.mediaTime)
+    if(!preview?.active&&(current||scrub.tween.isActive()))present(frame.mediaTime)
     if(video.seeking||!current)watchFrame()
   })
 }
 function seek(settled=false){
   if(still||playing||warming||waitingForPlay()||document.hidden||video.readyState<1)return
   let frame=Math.min(duration*fps-1,Math.max(0,Math.floor(playhead.time*fps)))
+  // Only send the final position to the network when the local copy is
+  // already showing this part of the timeline. Resume HD as soon as it lands.
+  if(preview?.follow((frame+.15)/fps)&&!settled)return
   // Leave a normal seek alone. A fling ending far from an unbuffered seek
   // can redirect it once, instead of issuing a new range request every tick.
   if(video.seeking){
     const delta=Math.abs(frame-requestedFrame)
     if(delta<fps&&(!settled||delta<2))return
     if(!settled){
-      if(video.readyState>=2||performance.now()-seekStart<95)return
+      if(video.readyState>=2||performance.now()-seekStart<250)return
       // A stalled intermediate seek should never hold up a reversal.
       frame=Math.min(duration*fps-1,Math.floor(progress*duration*fps))
     }
@@ -212,12 +216,20 @@ function seek(settled=false){
   if(slowDecoder&&!settled&&Math.abs(frame-requestedFrame)>4&&scrub.tween.isActive()){
     frame=Math.min(duration*fps-6,Math.round(frame/6)*6)
   }
-  if(frame===requestedFrame)return
+  if(frame===requestedFrame){
+    if(preview?.active&&!video.seeking&&video.readyState>=2){
+      preview.hide()
+      present(video.currentTime)
+    }
+    return
+  }
   requestedFrame=frame
   // Aim just inside the frame to avoid rounding down to its predecessor.
   const seconds=(frame+.15)/fps
-  if(Math.abs(video.currentTime-seconds)<.001||(appleVideo&&frame===0&&video.currentTime<1/fps))present(video.currentTime)
-  else{
+  if(Math.abs(video.currentTime-seconds)<.001||(appleVideo&&frame===0&&video.currentTime<1/fps)){
+    preview?.hide()
+    present(video.currentTime)
+  }else{
     watchFrame()
     seekStart=performance.now()
     video.currentTime=seconds
@@ -266,6 +278,7 @@ function primeAppleVideo(){
   start()
 }
 video.addEventListener('playing',()=>{
+  preview?.hide()
   if(!priming||video.paused)return
   clearPriming()
   video.pause()
@@ -275,6 +288,13 @@ video.addEventListener('playing',()=>{
 })
 // Measure only the range containing the frame we will actually show.
 function checkBuffer(){
+  if(preview&&!preview.active){
+    const ranges=video.buffered
+    if(ranges.length===1&&ranges.start(0)<.01&&ranges.end(0)>duration-.01){
+      preview.dispose()
+      preview=undefined
+    }
+  }
   if(!loader.active||still||!video.hasAttribute('src'))return
   const ranges=video.buffered
   const origin=warming?playhead.time:video.currentTime
@@ -316,8 +336,14 @@ function onFrame(){
     seekStart=0
   }
   warming=false
+  // The main decoder can catch up mid-gesture when reversing into a
+  // downloaded section. Hand off within one preview frame of the target.
+  if(preview?.active&&Math.abs(video.currentTime-playhead.time)<1/15){
+    preview.hide()
+    present(video.currentTime)
+  }
   // A paused jump can finish without another compositor callback.
-  if(appleVideo||!video.requestVideoFrameCallback||requestedFrame===0||!scrub.tween.isActive())present(video.currentTime)
+  if(!preview?.active&&(appleVideo||!video.requestVideoFrameCallback||requestedFrame===0||!scrub.tween.isActive()))present(video.currentTime)
   seek(!scrub.tween.isActive())
   checkBuffer()
 }
@@ -429,6 +455,8 @@ async function unpack(variant){
 let currentVariant
 function unloadFilm(){
   clearTimeout(openingDeadline)
+  preview?.dispose()
+  preview=undefined
   if(priming)video.pause()
   clearPriming()
   stopStream?.()
@@ -480,6 +508,9 @@ async function loadFilm(nativeOnly=false){
       openingDeadline=setTimeout(()=>{if(loader.active)retryHD()},5500)
     }
     if(!nativeOnly&&!appleVideo)stopStream=startStream(video,stream,duration,checkBuffer,retryNative,loader)
+    if(stopStream&&quality!=='-540'&&warming){
+      preview=preparePreview(video,variant,present,()=>seek(!scrub.tween.isActive()))
+    }
     bufferTarget=openingBuffer(stopStream&&stream,quality==='-540')
     if(!stopStream){
       video.src=media(name)

@@ -256,8 +256,10 @@ export function startStream(video,stream,duration,onBuffer,onFailure,loader){
     // On a big jump reserve a slot for the frame the visitor needs now.
     // Afterwards wrap around to repair skipped footage for reverse scroll.
     if(jobs.size>=4&&!cached(first)&&!jobs.has(first)){
-      const farthest=[...jobs.keys()].sort((a,b)=>Math.abs(b-first)-Math.abs(a-first))[0]
-      retire(farthest)
+      // Keep in-flight downloads. Cancelling them on every scroll tick
+      // could prevent any fragment from completing on a slow connection.
+      const waiting=[...jobs.keys()].find(i=>jobs.get(i).retry)
+      if(waiting!==undefined)retire(waiting)
     }
     let ready,complete=true
     // Cover both sides of a jump first so reversing needs no new round trip.

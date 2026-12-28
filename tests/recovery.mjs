@@ -66,7 +66,7 @@ async function check(mode){
     await page.goto(url,{waitUntil:'domcontentloaded'})
     if(mode==='opening'){
       await page.waitForFunction(()=>!document.documentElement.classList.contains('film-loading'))
-      const start=await page.locator('video').evaluate(v=>v.buffered.end(0))
+      const start=await page.locator('video:first-of-type').evaluate(v=>v.buffered.end(0))
       assert.ok(closed&&start>=6,'Desktop should recover enough of the opening before unlock')
       await page.evaluate(()=>{
         const rail=document.querySelector('.journey')
@@ -112,7 +112,7 @@ async function check(mode){
         const v=document.querySelector('video'),b=v.buffered
         return b.length&&b.start(0)<.01&&b.end(0)>=16.7
       })
-      const v=await page.locator('video').evaluate(el=>[el.currentSrc,el.currentTime,el.paused])
+      const v=await page.locator('video:first-of-type').evaluate(el=>[el.currentSrc,el.currentTime,el.paused])
       assert.equal(v[0],src,'The original MediaSource should recover')
       assert.ok(v[2]&&Math.abs(v[1]-10.7)<.05,'Recovery moved the paused frame')
     }

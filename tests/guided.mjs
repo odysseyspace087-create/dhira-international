@@ -26,7 +26,7 @@ try{
     return !document.documentElement.classList.contains('film-loading')&&video?.readyState>=2&&!video.seeking
   })
   const web=await page.locator('script[src*="static/script-"]').count()>0
-  assert.deepEqual(await page.locator('.journey video').evaluate(v=>[v.videoWidth,v.videoHeight]),web?[1920,1080]:[1280,720])
+  assert.deepEqual(await page.locator('.journey video:first-of-type').evaluate(v=>[v.videoWidth,v.videoHeight]),web?[1920,1080]:[1280,720])
   const started=Date.now()
   await page.locator('.play-journey').click()
   const shots=[

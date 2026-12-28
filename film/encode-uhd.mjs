@@ -43,6 +43,14 @@ for(const [short] of profiles){
   await copyFile(path,'output/'+file)
   console.log(file,data.length,'bytes, verified 720 frames and',film.segments.length,'segments')
 }
+// This short, low bitrate copy covers unbuffered frames during a fast fling.
+if(!only||only==='720'){
+  const size=dimensions(pass,360).join(':')
+  ffmpeg('-y','-i','output/Dhira-Scroll-'+name+'.mp4','-an','-vf','fps=15,scale='+size+':flags=lanczos',
+    '-c:v','libx264','-threads','4','-preset','slow','-crf','25','-maxrate','246k','-bufsize','164k',
+    '-g','8','-keyint_min','8','-sc_threshold','0','-bf','0','-refs','1','-pix_fmt','yuv420p',
+    '-movflags','+faststart','output/Dhira-Preview-'+name+'.mp4')
+}
 if(!only||only==='1080'){
   await sharp(first).resize(...dimensions(pass,1080)).sharpen({sigma:1.1,m1:.5,m2:1.1})
     .webp({quality:91,effort:5}).toFile('output/Dhira-Background-'+name+'.webp')

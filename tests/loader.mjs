@@ -40,7 +40,7 @@ try{
   if(web){
     assert.match(movies[0],segment)
     assert.match(movies[0],/journey-wide-/)
-    assert.match(await page.locator('video').evaluate(v=>v.currentSrc),/^blob:/)
+    assert.match(await page.locator('video:first-of-type').evaluate(v=>v.currentSrc),/^blob:/)
     // Let speculative loading settle while the visitor is reading the opening.
     await page.waitForLoadState('networkidle')
     assert.equal(movies.length,2,'The fast stream should use the intro and its continuation')
@@ -84,7 +84,7 @@ try{
     await native.route(segment,route=>{failures++;return route.abort()})
     await native.goto(url,{waitUntil:'domcontentloaded'})
     await native.locator('#film-loader').waitFor({state:'detached'})
-    const player=await native.locator('video').evaluate(v=>[v.currentSrc,v.readyState])
+    const player=await native.locator('video:first-of-type').evaluate(v=>[v.currentSrc,v.readyState])
     assert.ok(failures>0)
     assert.match(player[0],/journey-wide.*\.mp4$/)
     assert.ok(player[1]>=2,'A failed fragment should recover via the native MP4')
@@ -104,14 +104,14 @@ try{
     await route.continue()
   },{times:1})
   await Promise.all([rotate.waitForRequest(portraitMovie),rotate.goto(url,{waitUntil:'domcontentloaded'})])
-  const pendingURL=await rotate.locator('video').evaluate(v=>v.src)
+  const pendingURL=await rotate.locator('video:first-of-type').evaluate(v=>v.src)
   await rotate.setViewportSize({width:1024,height:768})
   try{await rotate.locator('#film-loader').waitFor({state:'detached'})}
   finally{portrait.resolve()}
-  assert.equal(await rotate.locator('.journey video').evaluate(v=>v.videoWidth),1280)
+  assert.equal(await rotate.locator('.journey video:first-of-type').evaluate(v=>v.videoWidth),1280)
   if(web){
     // A second rotation must retire the segmented player and its object URL.
-    const objectURL=await rotate.locator('video').evaluate(v=>v.currentSrc)
+    const objectURL=await rotate.locator('video:first-of-type').evaluate(v=>v.currentSrc)
     assert.match(objectURL,/^blob:/)
     assert.match(pendingURL,/^blob:/)
     assert(await rotate.evaluate(src=>window.revoked.includes(src),pendingURL))
@@ -120,7 +120,7 @@ try{
       const v=document.querySelector('video')
       return v.currentSrc.startsWith('blob:')&&v.videoWidth===720&&v.readyState>=2
     })
-    const portraitURL=await rotate.locator('video').evaluate(v=>v.currentSrc)
+    const portraitURL=await rotate.locator('video:first-of-type').evaluate(v=>v.currentSrc)
     assert(await rotate.evaluate(src=>window.revoked.includes(src),objectURL))
     await rotate.emulateMedia({reducedMotion:'reduce'})
     await rotate.waitForFunction(()=>!document.querySelector('video').hasAttribute('src'))

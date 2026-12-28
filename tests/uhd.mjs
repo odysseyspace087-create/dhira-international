@@ -37,7 +37,7 @@ try{
     },{speed:downlink,cores,memory})
     await page.goto(url,{waitUntil:'domcontentloaded'})
     await page.waitForSelector('#film-loader',{state:'detached',timeout:18000})
-    const video=page.locator('.journey video')
+    const video=page.locator('.journey video:first-of-type')
     const size=await video.evaluate(v=>[v.videoWidth,v.videoHeight,v.duration])
     const long=expected*16/9
     assert.deepEqual(size.slice(0,2),portrait?[expected,long]:[long,expected])

@@ -1,0 +1,87 @@
+// Hold 720p beyond 7.2s and make sure the lightweight film covers rapid jumps.
+import assert from 'node:assert/strict'
+import {readFile,readdir} from 'node:fs/promises'
+import {chromium} from 'playwright-core'
+import {serve} from './http.mjs'
+
+const server=await serve(),[respond]=server.listeners('request')
+const files=await readdir('dist/static')
+const browser=await chromium.launch({channel:process.env.TEST_CHANNEL||'chrome'})
+async function check(variant,width,height){
+  const prefix='journey-'+variant+'-'
+  const asset=id=>readFile('dist/static/'+files.find(name=>name.startsWith(prefix+id+'-')))
+  const body=await asset('stream')
+  const opening=Buffer.concat(await Promise.all([1,2,3,4,5].map(asset)))
+  assert.ok(body.subarray(0,opening.length).equals(opening))
+  const gate=Promise.withResolvers()
+  let stalled=false,preview=false
+  async function intercept(req,res){
+    if(req.url.startsWith('/static/preview-'+variant+'-'))preview=true
+    if(req.url.startsWith('/static/'+prefix)&&req.url.endsWith('.m4s')){
+      if(!stalled&&req.url.includes('-stream-')&&!req.headers.range){
+        stalled=true
+        res.writeHead(200,{'Content-Type':'video/iso.segment','Content-Length':body.length})
+        res.write(opening)
+        await gate.promise
+        if(!res.destroyed)res.end(body.subarray(opening.length))
+        return
+      }
+      // Hold both byte-range retries and individual fragment requests.
+      if(!req.url.startsWith('/static/'+prefix+'0-'))await gate.promise
+    }
+    if(!res.destroyed)respond(req,res)
+  }
+  const page=await browser.newPage({viewport:{width,height},isMobile:width<height,hasTouch:width<height,serviceWorkers:'block'})
+  page.setDefaultTimeout(8000)
+  server.off('request',respond).on('request',intercept)
+  try{
+    await page.addInitScript(()=>{
+      Object.defineProperty(navigator,'connection',{value:{effectiveType:'4g',downlink:10,rtt:40}})
+      Object.defineProperty(navigator,'hardwareConcurrency',{value:8})
+      Object.defineProperty(navigator,'deviceMemory',{value:8})
+    })
+    await page.route('**/api/business*',r=>r.fulfill({json:[]}))
+    await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'domcontentloaded'})
+    await page.waitForFunction(()=>{
+      const v=document.querySelector('.film video:first-of-type')
+      return !document.documentElement.classList.contains('film-loading')&&v.buffered.length&&
+        Math.abs(v.buffered.end(0)-7.2)<.02&&document.querySelector('.film-preview')?.readyState>=2
+    })
+    assert.ok(stalled&&preview)
+    const src=await page.locator('.film video:first-of-type').evaluate(v=>v.currentSrc)
+    assert.match(src,/^blob:/)
+    for(const [target,chapter] of [[14,11.3],[23.45,19],[11,8.75]]){
+      await page.evaluate(t=>{
+        const rail=document.querySelector('.journey')
+        scrollTo({top:rail.offsetTop+(rail.offsetHeight-rail.querySelector('.stage').offsetHeight)*t/24,behavior:'instant'})
+      },target)
+      await page.waitForFunction(([t,c])=>{
+        const v=document.querySelector('.film-preview:not([hidden])')
+        return v?.readyState>=2&&!v.seeking&&Math.abs(v.currentTime-t)<.15&&
+          document.querySelector('.story.current')?.dataset.start===String(c)
+      },[target,chapter],{timeout:1800})
+    }
+    gate.resolve()
+    const recovered=src=>{
+      const v=document.querySelector('.film video:first-of-type')
+      return v.currentSrc===src&&v.readyState>=2&&v.paused&&!v.seeking&&Math.abs(v.currentTime-11)<.04&&
+        !document.querySelector('.film-preview:not([hidden])')&&document.querySelector('.story.current')?.dataset.start==='8.75'
+    }
+    await page.waitForFunction(recovered,src)
+    await page.waitForTimeout(300)
+    assert.ok(await page.evaluate(recovered,src),'The recovered frame should stay put')
+    console.log(variant,'preview covered forward and reverse jumps and returned to the precise 720p frame.')
+  }finally{
+    gate.resolve()
+    await page.close()
+    server.off('request',intercept).on('request',respond)
+  }
+}
+try{
+  await check('wide',1366,768)
+  await check('portrait',390,844)
+}finally{
+  server.close()
+  server.closeAllConnections()
+  await browser.close()
+}

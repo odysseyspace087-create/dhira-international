@@ -58,8 +58,8 @@ try{
   const elapsed=Date.now()-start
   assert.ok(result.fromServiceWorker())
   assert.equal(await page.locator('script[src]').getAttribute('src'),script)
-  assert.equal(await page.locator('video').evaluate(v=>v.videoWidth),1280)
-  const buffered=await page.locator('video').evaluate(v=>v.buffered.end(0))
+  assert.equal(await page.locator('video:first-of-type').evaluate(v=>v.videoWidth),1280)
+  const buffered=await page.locator('video:first-of-type').evaluate(v=>v.buffered.end(0))
   assert.ok(Math.abs(buffered-3.6)<.01,'A cached wheel gesture should be available during a stall')
   resume.resolve()
   await page.waitForFunction(()=>document.querySelector('video').buffered.end(0)>23.9)
