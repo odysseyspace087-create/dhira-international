@@ -42,8 +42,8 @@ function brand(logo) {
     c.drawImage(logo,115,155,1030,875,34,86,352,300)
     c.fillStyle='#b68a38'; c.fillRect(407,76,3,334)
     c.textAlign='center';c.fillStyle='#790d23'
-    c.font='600 70px Garamond,Georgia';c.fillText('Red Chilli',708,211)
-    c.font='700 24px Manrope,Arial'; c.letterSpacing='6px'; c.fillText('WHOLE DRIED',711,123)
+    c.font='600 70px Garamond,Georgia';c.fillText('Indian Spices',708,211)
+    c.font='700 24px Manrope,Arial'; c.letterSpacing='6px'; c.fillText('ASSORTED',711,123)
     c.fillRect(486,248,444,2)
     c.fillStyle='#403326'; c.font='bold 24px Arial'; c.letterSpacing='4px'; c.fillText('PRODUCT OF INDIA',709,319)
     c.fillStyle='#ab7d2a'; c.font='600 20px Manrope,Arial';c.fillText('SPICES',708,383)
@@ -54,7 +54,7 @@ function sidePrint(){
     c.fillStyle='#feeeda';c.fillRect(0,0,w,h);c.fillStyle='#382a20'
     c.font='bold 33px Arial';c.fillText('DHIRA  /  INDIA',32,58)
     c.fillRect(32,85,570,3)
-    c.font='26px Arial';c.fillText('DRIED CHILLIES',32,135)
+    c.font='26px Arial';c.fillText('INDIAN SPICES',32,135)
     const rand=sample(1104)
     for(let x=32;x<604;){
       const b=1+Math.floor(rand()*6)
@@ -127,20 +127,20 @@ function podGeometry(variant) {
   }
   return mergeGeometries([body,stem,cap])
 }
-function makeChillies(root) {
+function makeChillies(root,assorted) {
   const rand=sample(725), specs=[], variants=4
   const skin=new T.MeshStandardMaterial({vertexColors:true,roughness:.34,metalness:.04})
   for(let tier=0;tier<4;tier++){
     for(let i=0;i<10;i++){
-      for(let lane=0;lane<3;lane++){
-        const x=(lane-1)*.998+(rand()-.5)*.273, z=(i-4.5)*.208+(rand()-.5)*.16
+      for(let lane=assorted?1:0;lane<(assorted?2:3);lane++){
+        const x=(lane-1)*.998+(rand()-.5)*(assorted?.08:.273), z=(i-4.5)*.208+(rand()-.5)*.16
         const y=.86+tier*.178+rand()*.055
         const room=Math.min(1.08,Math.max(.07,(1.05-Math.abs(z))*1.87))
         const end= new T.Euler((rand()-.5)*2.3,(rand()>.5?pi:0)+(rand()-.5)*room*2.3,(rand()-.5)*.187,'YXZ')
         const spin=new T.Euler(rand()*3-1.5,rand()*2-1,rand()*3-1.5)
         const start = tier===0?-.1:.093+tier*.042+rand()*.042
-        specs.push({x,y,z,end,spin,start,scale:.817+rand()*.21,
-          time:.046+rand()*.013,drop:3.4+rand()*2, offset:(rand()-.5)*.47})
+        specs.push({x,y,z,end,spin,start,scale:(assorted?.745:.817)+rand()*.21,
+          time:.046+rand()*.013,drop:3.4+rand()*2, offset:(rand()-.5)*(assorted?.21:.47)})
       }
     }
   }
@@ -174,7 +174,7 @@ function makeChillies(root) {
   }
 }
 
-export async function packingScene() {
+export async function packingScene(assorted=false) {
   const logo=new Image()
   logo.src=logoSource
   await logo.decode()
@@ -224,7 +224,7 @@ export async function packingScene() {
   tape.rotation.x=-pi/2;tape.castShadow=false
   const sideSeal=add(root,new T.PlaneGeometry(.355,.36),new T.MeshStandardMaterial({color:0x730b20}),W/2+.006,H-.126,0)
   sideSeal.rotation.y=pi/2
-  const fall=makeChillies(root)
+  const fall=makeChillies(root,assorted)
   const shade=new T.MeshBasicMaterial({map:shadowTexture(),transparent:true,depthWrite:false})
   const shadow=add(root,new T.PlaneGeometry(W*1.68,D*1.76),shade,.06,-.007,.07)
   shadow.rotation.x=-pi/2;shadow.castShadow=shadow.receiveShadow=false

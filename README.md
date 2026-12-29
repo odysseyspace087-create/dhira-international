@@ -24,7 +24,7 @@ Mobile quality depends on available resources and connection speed. Eligible mob
 
 Run `node tests/desktop.mjs` after the web build to verify decoded dimensions, 4K handoffs, wheel interruption, native fallback and failed 4K downloads. Run `node tests/uhd.mjs` for quality selection, `node tests/preview.mjs` and `node tests/detail.mjs` for mobile playback, and `node tests/world.mjs` for map alignment.
 
-The final camera stays centred on the destinations from Vancouver to Sydney. The 3D camera and map render at UHD resolution. The opening harvest photograph is 1536 × 1024, so that shot is limited by the original image.
+The final camera stays centred on the destinations from Vancouver to Sydney. The 3D camera and map render at UHD resolution. The opening uses a 1254 by 1254 spice photograph as the texture for a 3D surface.
 
 ## Timeline
 
@@ -34,7 +34,7 @@ Each chapter in `index.html` has a `data-start` in seconds for its text and a `d
 
 | Start in seconds | Scene | Link target in seconds |
 |---|---|---|
-| 0 | Harvest | 0 |
+| 0 | Indian spices | 0 |
 | 1.81 | Dried red chilli | 3.2 |
 | 4.25 | Filling and sealing | 5.8 |
 | 8.75 | Road transport | 10.25 |

@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {farm,harvest} from './harvest'
+import {harvest} from './harvest'
+import {stillLife} from './still-life'
 import {freight} from './port'
 import {makeAtlas} from './atlas'
 import {makeClouds} from './clouds'
@@ -86,7 +87,7 @@ export async function prepare(w,h,quality=4,background=false,endingOnly=false){
   const plane=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({vertexShader,fragmentShader,uniforms,depthWrite:false,depthTest:false}))
   const screen=new T.Scene(),lens=new T.OrthographicCamera(-1,1,1,-1,.1,2)
   lens.position.z=1;screen.add(plane)
-  const shots=[await farm(),await harvest(),freight()]
+  const shots=[await stillLife(),await harvest(),freight()]
   function layer(ix,t,alpha){
     if(ix===3)return atlas(ctx,t-19)
     const shot=shots[ix],{camera,scene}=shot
@@ -101,14 +102,14 @@ export async function prepare(w,h,quality=4,background=false,endingOnly=false){
       camera.zoom=[.944,.708-.102*box-.116*match,.697-.09*truck-.041*ship-.105*match][ix]
       if(portrait){
         // Extend the set below the subject for phone captions.
-        camera.zoom=ix===0?1.04:camera.zoom*w/h*.875
-        dy=ix===0?.098+.069*Q(t,.25,1.36):.167
+        camera.zoom=ix===0?.424+.076*Q(t,.25,1.5):camera.zoom*w/h*.875
+        dy=ix===0?.152:.167
       }else if(background){
         // An off-axis lens preserves straight verticals and the logo match.
         const aerial=Q(t,16.44,17.85)
-        dx=ix===0?.145:.166-.046*match-.026*truck-.014*ship
+        dx=ix===0?.18-.021*Q(t,.3,1.6):.166-.046*match-.026*truck-.014*ship
         dy=.005
-        camera.zoom=ix===0?1.36-.29*Q(t,.3,1.6):
+        camera.zoom=ix===0?.881+.033*Q(t,.3,1.6):
           ix===1?.806-.054*box-.093*match:.865-.16*truck-.14*ship-.152*match+.10*aerial
       }
     }
@@ -126,7 +127,7 @@ export async function prepare(w,h,quality=4,background=false,endingOnly=false){
     // the nearest details readable when the visitor pauses mid-scroll.
     uniforms.aperture.value=(p.blur||0)*Math.max(w,h)/1920*.60
     uniforms.zoom.value=(p.zoom||0)*.56
-    uniforms.flare.value=ix===0?.228+.028*t:ix===1?.163*(1-S(t,2.41,4.58)):0
+    uniforms.flare.value=ix===0?.085*Q(t,1.43,1.86):ix===1?.163*(1-S(t,2.41,4.58)):0
     r.setRenderTarget(null);r.render(screen,lens)
     ctx.globalAlpha=alpha
     ctx.drawImage(r.domElement,0,0)

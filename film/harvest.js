@@ -1,6 +1,6 @@
 import * as T from 'three'
-import photoURL from '../assets/harvest-source.png'
 import {packingScene} from '../js/packing'
+import {spicePackets} from './spice-packets'
 import {podGeometry,chilliMaterial} from './pepper'
 import {S,Q,clamp,mix,vec,orbit,texture,random,mesh,pi,cos,sin,light,vignetteTexture} from './common'
 
@@ -19,41 +19,6 @@ function dust(scene,count,range,mote,seed){
   return obj
 }
 
-// A short lens move through foliage into the centre pepper in the harvest still.
-export async function farm(){
-  const photo=await new T.TextureLoader().loadAsync(photoURL)
-  photo.colorSpace=T.SRGBColorSpace
-  const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,16/9,.01,10)
-  mesh(scene,new T.PlaneGeometry(3,2),new T.MeshBasicMaterial({map:photo}))
-  const rnd=random(241),leaves=[]
-  for(let n=0;n<14;n++){
-    const g=new T.PlaneGeometry(1,1,22,8),v=g.attributes.position,cols=[]
-    for(let i=0;i<v.count;i++){
-      const s=v.getX(i)+.5,u=2*v.getY(i),curve=sin(s*pi)**.86
-      v.setXYZ(i,s,curve*.17*u-.16*s*s,curve*(.105*Math.abs(u)+.1*sin(s*3)))
-      const k=.45+.3*s+.13*sin(92*s+9*Math.abs(u))**12+(u===0?.36:0)
-      cols.push(k*.19,k*.27,k*.026)
-    }
-    g.setAttribute('color',new T.Float32BufferAttribute(cols,3))
-    const leaf=mesh(scene,g,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}))
-    const sign=n%2?1:-1,ang=n%4<2?1:-1
-    leaf.position.set(sign*(.91+rnd()*.3),ang*(.62+rnd()*.2),.55+.55*rnd())
-    leaf.rotation.set(rnd()*.6-.3,rnd()*.25,(sign>0?pi:0)+sign*ang*(.23+rnd()*.59))
-    leaf.scale.setScalar(.46+rnd()*.24)
-    leaves.push([leaf,leaf.rotation.z])
-  }
-  const pollen=dust(scene,490,2.75,.013,633)
-  pollen.position.z=.65
-  return {scene,camera,update(t){
-    const push=Q(t,1.02,2.27),drift=t/2
-    const d=2.59*Math.exp(-.23*drift-3.18*push)
-    orbit(camera,vec(-.025-.13*drift-.029*push,.06+.065*push,0),-.058+.07*drift,.036-.033*drift,d,.017-.029*drift-.12*push)
-    for (const [leaf,angle] of leaves)leaf.rotation.z=angle+.055*sin(1.7*t+angle*8)
-    pollen.rotation.z=.08*t;pollen.position.y=t*.053;pollen.material.opacity=.46*(1-push)
-    return {focus:d,blur:44,zoom:.003+.145*sin(pi*push)}
-  }}
-}
-
 // The two wordmarks are typeset at the same scale in texture space.
 // The lens can move right through the print and out of the shipping container.
 function cartonLabel(){
@@ -69,7 +34,7 @@ function cartonLabel(){
     c.fillRect(80,78,215,1.5);c.fillRect(729,78,215,1.5)
     c.fillStyle='#fff2d2';c.font='bold 114px Georgia';c.fillText('D H I R A',512,244)
     c.font='bold 31px Arial';c.fillText('I N T E R N A T I O N A L',512,291)
-    c.fillStyle='#fbcd76';c.font='italic 500 57px Garamond';c.fillText('Whole dried chillies',512,405)
+    c.fillStyle='#fbcd76';c.font='italic 500 57px Garamond';c.fillText('Indian Spices',512,405)
     c.font='46px Georgia';c.fillText('✦',140,401);c.fillText('✦',884,401)
     const rnd=random(842)
     for(let i=0;i<100000;i++){
@@ -120,8 +85,9 @@ function worktop(scene){
 }
 
 export async function harvest(){
-  const pack=await packingScene()
+  const pack=await packingScene(true)
   const {scene,camera,front,root}=pack
+  const packets=await spicePackets(root)
   front.material.map=cartonLabel()
   front.material.roughness=.84
   const rnd=random(277)
@@ -147,13 +113,16 @@ export async function harvest(){
   const table=worktop(baseGroup)
   return {scene,camera,update(t){
     const unveil=1-Math.exp(-3.24*Math.max(0,t-1.79)), drop=Q(t,3.78,6.13)
-    const fall=clamp((t-4.08)/1.88,0,1)
+    const fall=clamp((t-4.08)/1.65,0,1)
     const pouring=Q(t,4.09,6.14),fold=Q(t,6.04,7.65),dive=Q(t,7.59,8.738)
-    const p=t<6.13?mix(.077,.307,(t-4.1)/2.03):mix(.307,.457,clamp((t-6.13)/1.55,0,1))
+    // Leave the filled compartments visible at the packing chapter stop.
+    const p=t<6.13?mix(.077,.307,Math.min(1,(t-4.1)/1.62)):mix(.307,.457,clamp((t-6.13)/1.55,0,1))
     pack.update(p)
+    packets(t)
     const a=(t-1.72),spin=Q(t,1.65,5.54)
     const bloom=Q(t,3.55,4.99)
-    hero.position.set(.098+.06*sin(a*1.9),6.95-.36*spin-5.065*fall*fall+.072*sin(pi*clamp((t-5.96)/.225,0,1)),.09+.23*spin)
+    hero.position.set(.098+.06*sin(a*1.9),6.95-.36*spin-5.065*fall*fall+.058*sin(pi*clamp((t-5.73)/.19,0,1)),.09+.23*spin)
+    hero.position.x*=1-Q(t,5.16,5.94)
     hero.rotation.set(.27+2.86*spin+.23*sin(a*2)*(1-drop),.11-.56*spin+.37*sin(a*1.9)*(1-drop),-.94+1.55*spin-.57*drop,'YXZ')
     const glare=1-Q(t,3.91,5.05)
     motes.position.copy(hero.position);motes.rotation.y=a*.34
@@ -174,8 +143,9 @@ export async function harvest(){
     const aim=hero.position.clone().add(vec(-.09*(1-drop),.012,0))
     aim.lerp(vec(0,1.29-.42*fold,0),Q(t,4.48,5.96))
     aim.lerp(vec(0,.84+.101,1.163),dive)
-    const dist=mix(mix(d,7.18,Math.pow(bloom,1.4)*.45+.55*pouring)-.99*fold,1.477,dive**2)
-    const el=(.012+.117*spin+.89*Q(t,3.83,5.87)-.677*fold)*(1-dive)
+    const detail=Q(t,4.93,5.87)*(1-Q(t,6.41,7.54))
+    const dist=mix(mix(d,7.18,Math.pow(bloom,1.4)*.45+.55*pouring)-.99*fold,1.477,dive**2)-1.84*detail
+    const el=(.012+.117*spin+.89*Q(t,3.83,5.87)-.677*fold)*(1-dive)+.25*detail
     const az=(-.115+.32*spin+.32*sin(pouring*pi)+.205*fold)*(1-dive)
     orbit(camera,aim,az,el,dist,-.16*(1-unveil)+.07*sin(a*1.76)*(1-pouring))
     root.visible=baseGroup.visible=t>3.45

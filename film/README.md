@@ -25,15 +25,15 @@ The background masters have a keyframe every 15 frames. The website copies use a
 
 | Seconds | Shot |
 | --- | --- |
-| 0–1.81 | Push through the foliage towards a fresh red chilli |
+| 0–1.81 | Approach the red chilli on slate with cardamom, peppercorns, cumin and turmeric |
 | 1.81–4.25 | Macro view of a dried chilli surrounded by seeds |
-| 4.25–8.75 | Track the chilli into the carton as it fills, folds and seals |
+| 4.25–8.75 | Pack whole chillies alongside four separate spice pouches, then seal the carton |
 | 8.75–11.3 | Match the carton lettering to the truck's container |
 | 11.3–15.4 | Lift and load the container |
 | 15.4–19 | Pull back from the moving vessel through the cloud layer |
 | 19–24 | Pull back from India and draw eleven connections across six continents in the website cuts |
 
-The opening uses the project's existing illustrative harvest image. The remaining scenes use animated Three.js geometry, procedural materials, atmosphere and a Canvas map with public-domain Natural Earth coastlines. The packaging and branded transport are concepts for review. The map shows destinations schematically. It does not document shipping lanes or equipment ownership. The five reference recordings informed the camera work. No frames, audio or website branding from those recordings are included.
+The opening uses a camera move across a shallow 3D relief textured with the generated still life in `assets/spices-on-slate.png`. The remaining scenes use animated Three.js geometry, procedural materials, atmosphere and a Canvas map with public-domain Natural Earth coastlines. The packaging and branded transport are concepts for review. The map shows destinations schematically. It does not document shipping lanes or equipment ownership. The five reference recordings informed the camera work. No frames, audio or website branding from those recordings are included.
 
 ## Rebuilding the website films
 
@@ -61,7 +61,11 @@ node tests/uhd.mjs
 node tests/world.mjs
 ```
 
-Each 4K render produces 720 frames in `film/work`. The encoder creates four sizes directly from those frames. Each track contains 20 streaming segments with six-frame keyframe intervals. The high-resolution renders use an instantaneous shutter for legibility when paused. The 3D objects, chart and routes render at output resolution. The harvest layer uses the original 1536 � 1024 photograph.
+Each 4K render produces 720 frames in `film/work`. Each track contains 20 streaming segments. The desktop 1080p scroll track has a keyframe every 12 frames and the other main tracks every six. The camera, shadows, chart and routes render at output resolution. The opening texture is 1254 by 1254 pixels.
+
+To update only the opening, render with the dimensions and settings above, changing `END` to `2` and `PASS` to `wide-opening` then `portrait-opening`. Run `node film/replace-opening.mjs` instead of the full encoders, followed by both site builds. It checks that all compressed samples from frame 60 onward match the previous film in each 30 fps track. On 15 fps previews the cut is at frame 32. Backups are in `.qa`.
+
+For the packing shot, render with `START` set to `3.2`, `END` to `8.8` and `PASS` to `wide-packing` then `portrait-packing`. Run `node film/replace-opening.mjs --packing` and rebuild the site. Each 30 fps track retains its original samples before frame 96 and from frame 264 onwards. The preview uses frames 48 to 135 at 15 fps. The pouches use spice textures from the site catalogue.
 
 For a map-only change, use the same two camera settings with START set to 19. Skip both encoding commands and run `node film/replace-ending.mjs` after the second render. It validates all eight tracks, keeps the first 570 video samples unchanged, and backs up the previous films under `.qa`. Then rebuild both website versions and run the tests above. Reset START to 0 for the next full render.
 
