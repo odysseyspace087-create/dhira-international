@@ -31,6 +31,8 @@ async function check(mobile){
   }
   const startRecording=()=>page.evaluate(()=>{
     window.intermediate=[]
+    window.positions=[]
+    window.onscroll=()=>window.positions.push(scrollY)
     const v=document.querySelector('.film video')
     v.onseeking=()=>{
       if(v.currentTime>.05&&v.currentTime<23.9)window.intermediate.push(v.currentTime)
@@ -49,9 +51,48 @@ async function check(mobile){
     if(mobile)await page.locator('.menu').tap()
     await page.locator('#nav a[href="'+hash+'"]').click()
   }
+  async function checkLink(hash){
+    const before=await page.evaluate(()=>document.querySelector('.film video').currentTime)
+    await startRecording()
+    await nav(hash)
+    await page.waitForFunction(hash=>{
+      const y=document.querySelector(hash).getBoundingClientRect().top
+      return Math.abs(y-document.querySelector('.mast').offsetHeight)<1||
+        scrollY+innerHeight>=document.documentElement.scrollHeight-1
+    },hash)
+    await page.waitForTimeout(160)
+    const result=await page.evaluate(()=>({
+      seeks:window.intermediate,position:document.querySelector('.film video').currentTime,
+      steps:new Set(window.positions).size,link:document.querySelector('#nav [aria-current]')?.hash
+    }))
+    assert.equal(result.link,hash)
+    assert(result.steps>2,'Expected a smooth page scroll to '+hash)
+    assert.deepEqual(result.seeks,[],'Header navigation should not scrub the movie')
+    assert(Math.abs(result.position-before)<.04,'Frame changed on the way to '+hash)
+  }
   try{
     await page.goto(url,{waitUntil:'domcontentloaded'})
     await page.waitForFunction(()=>!document.documentElement.classList.contains('film-loading'))
+    await atFrame(0)
+    await checkLink('#spices')
+    await page.mouse.wheel(0,-80)
+    await checkHome()
+    await move(7)
+    await atFrame(7)
+    await checkLink('#about')
+    await nav('#home')
+    await checkHome()
+    await checkLink('#quote')
+    await nav('#home')
+    await checkHome()
+    await startRecording()
+    await nav('#markets')
+    await atFrame(23.45)
+    const mapSeeks=await page.evaluate(()=>window.intermediate)
+    assert(mapSeeks.every(t=>Math.abs(t-23.45)<.06),'Unexpected intermediate scenes on map link')
+    await nav('#home')
+    await atFrame(0)
+    console.log(mobile?'Touch':'Desktop','header skipped the film and scrolled smoothly to each section')
     await move(24)
     await atFrame(24)
     if(mobile)await page.locator('.scroll-cue').tap()
@@ -83,6 +124,13 @@ async function check(mobile){
     await nav('#markets')
     await atFrame(23.45)
     await page.waitForSelector('.film-pins.interactive')
+    // The map is ready before the smooth scroll from the catalogue ends.
+    await page.waitForFunction(()=>{
+      const rail=document.querySelector('.journey')
+      const span=rail.offsetHeight-rail.querySelector('.stage').offsetHeight
+      return Math.abs(scrollY-rail.offsetTop-span*23.45/24)<1
+    })
+    await page.waitForTimeout(160)
     await page.keyboard.press('End')
     await page.waitForFunction(()=>scrollY+innerHeight>=document.documentElement.scrollHeight-1)
     await page.waitForTimeout(160)
@@ -90,6 +138,22 @@ async function check(mobile){
     await startRecording()
     await page.keyboard.press('Home')
     await checkHome()
+    // The spices heading can be visible before the header highlights it.
+    await move(24)
+    await atFrame(24)
+    await page.evaluate(()=>scrollBy(0,innerHeight*.32))
+    await page.waitForFunction(()=>document.querySelector('#spices h2').getBoundingClientRect().top<innerHeight)
+    await startRecording()
+    await page.mouse.wheel(0,-65)
+    await checkHome()
+    if(server){
+      await page.goto(url+'?direct#spices')
+      await atSpices()
+      assert(await page.evaluate(()=>!!document.querySelector('.film video').poster))
+      await startRecording()
+      await page.mouse.wheel(0,-80)
+      await checkHome()
+    }
     assert.deepEqual(errors,[])
     console.log(mobile?'Touch':'Desktop','returned directly from spices and footer, replay, reverse and map passed')
   }finally{await page.close()}

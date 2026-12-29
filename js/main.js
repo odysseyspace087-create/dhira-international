@@ -62,7 +62,7 @@ function target(n){return positionAt(stops[n])}
 function scrollToY(y,instant=false){
   window.scrollTo({top:Math.max(0,y), behavior:instant||reduced.matches?'instant':'smooth'})
 }
-function go(hash,instant=false,record=true) {
+function go(hash,{instant=false,record=true,fromHeader=false}={}) {
   if(!$(hash)) return
   if((hash==='#home'||hash==='#markets')&&deferFilm){
     deferFilm=false
@@ -70,10 +70,33 @@ function go(hash,instant=false,record=true) {
   }
   toggleMenu(false)
   if(record&&location.hash!==hash) history.pushState({},'',hash)
-  if(hash==='#home')return selectScene(0,true)
-  if(hash==='#markets'&&!still)return selectScene(last,instant)
   pause()
-  scrollToY($(hash).getBoundingClientRect().top+scrollY-bar.offsetHeight,instant)
+  const edge=start+span
+  if(hash==='#home'||(hash==='#markets'&&!still)){
+    const scene=hash==='#home'?0:last
+    if(fromHeader&&!still&&scrollY>edge+1){
+      // Reveal just the requested frame while scrolling up through the page.
+      landing=scene
+      jumpTo(stops[scene])
+      scrollToY(edge)
+      return
+    }
+    return selectScene(scene,instant||fromHeader)
+  }
+  const top=$(hash).getBoundingClientRect().top+scrollY-bar.offsetHeight
+  // A direct visit to the catalogue defers the movie. Have its opening
+  // image ready for the first upward scroll even on a slow connection.
+  if(hash==='#spices'&&deferFilm&&!video.poster)showPoster()
+  if(!still&&span&&scrollY<edge){
+    // The pinned stage looks identical anywhere along its travel. Move to
+    // its exit without seeking, then scroll only the visible page distance.
+    scrub.tween.pause()
+    progress=1
+    previousY=edge
+    // Allow for fractional scroll offsets on scaled displays.
+    scrollToY(edge+1,true)
+  }
+  scrollToY(top,instant)
 }
 function toggleMenu(open){
   if(nav.classList.contains('visible')===open)return
@@ -90,16 +113,17 @@ document.addEventListener('click',e=>{
   const a=e.target.closest('a[href^="#"]')
   if(!a||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return
   e.preventDefault()
-  go(a.hash)
+  go(a.hash,{fromHeader:bar.contains(a)})
   const node = a.hash==='#markets'&&!still ? stage : $(a.hash)
   node.tabIndex=-1
   node.focus({preventScroll:true})
 })
-addEventListener('popstate',()=>go(location.hash||'#home',true,false))
+const restorePosition={instant:true,record:false}
+addEventListener('popstate',()=>go(location.hash||'#home',restorePosition))
 const links=all('#nav a')
 const blocks=[$('#spices'),$('#about'),$('#quote')]
 let currentLink,start=0,span=0,progress=0,overEnd=0,marketTop=0
-let thresholds=[],previousY=0,spicesTop=0
+let thresholds=[],previousY=0,spicesTop=0,landing=null
 function progressAt(y){return span?Math.min(1,Math.max(0,(y-start)/span)):0}
 
 // Read section geometry together on layout changes. No section measurements
@@ -139,11 +163,15 @@ function navigation(y=scrollY){
 function onScroll(){
   if(document.hidden)return
   const y=scrollY
-  // Let the page scroll normally within the catalogue. Once it is active,
-  // crossing its top on the way back skips the whole pinned timeline.
-  const returning=previousY>=thresholds[0]&&y<previousY&&y<spicesTop-2
+  // Use the actual top of Our Spices, including when the user has seen
+  // only part of it and its navigation link hasn't become active yet.
+  const returning=previousY>start+span+1&&y<previousY&&y<spicesTop-1
   previousY=y
-  if(!still&&returning)return go('#home',true,false)
+  if(landing!==null){
+    if(y<=start+span+1)return selectScene(landing,true)
+    return navigation(y)
+  }
+  if(!still&&returning)return go('#home',restorePosition)
   navigation(y)
   if(still)return
   if(deferFilm&&y<=start+span+innerHeight*.5){
@@ -161,7 +189,7 @@ function selectScene(n,instant=false){
   pause()
   // Home and explicit scene links from below the film must bypass both
   // browser smooth scrolling and the scrub tween between distant frames.
-  if(n!==0&&scrollY<=start+span)return scrollToY(target(n),instant)
+  if(!instant&&n!==0&&scrollY<=start+span)return scrollToY(target(n))
   scrollToY(n===0?0:target(n),true)
   previousY=scrollY
   progress=progressAt(previousY)
@@ -385,7 +413,7 @@ video.addEventListener('seeked',onFrame)
 function failFilm(){
   failed=true
   configure()
-  if(location.hash==='#markets')go('#markets',true,false)
+  if(location.hash==='#markets')go('#markets',restorePosition)
 }
 video.addEventListener('error',()=>{
   if(video.error&&enhanced())retryHD()
@@ -396,6 +424,7 @@ video.addEventListener('error',()=>{
 // Guided playback uses the native decoder as the clock. Wheel, touch and
 // keyboard input hand control back to the scroll position immediately.
 function pause(){
+  landing=null
   if(!playing)return
   playing=false
   player.pause()
@@ -412,7 +441,7 @@ function pause(){
   // A wheel movement can reach the compositor before its event pauses Play.
   // Reconcile it even if ScrollTrigger already saw this position during play.
   requestAnimationFrame(()=>{
-    if(playing||still||document.hidden)return
+    if(playing||still||document.hidden||landing!==null||scrollY>=start+span)return
     const seconds=duration*progressAt(scrollY)
     if(Math.abs(seconds-playhead.time)>1/fps)scrub(seconds,playhead.time)
   })
@@ -583,6 +612,9 @@ async function loadFilm(nativeOnly=false){
 if(window.embeddedFilm)document.addEventListener('DOMContentLoaded',()=>{
   if(!deferFilm)loadFilm()
 },{once:true})
+function showPoster(){
+  video.poster=window.embeddedFilm?.[currentVariant]||media('journey-'+currentVariant+'.webp')
+}
 function configure(){
   const variant=wide.matches?'wide':'portrait'
   const previous=still?0:progress
@@ -601,8 +633,7 @@ function configure(){
     currentVariant=variant
     // On full-size streams, paint the same opening still while the decoder
     // warms up. Compact streams keep all available bandwidth for the film.
-    if(still||(!deferFilm&&(!loader.active||window.dhiraOpening?.poster)))
-      video.poster=window.embeddedFilm?.[variant]||media('journey-'+variant+'.webp')
+    if(still||(!deferFilm&&(!loader.active||window.dhiraOpening?.poster)))showPoster()
     if(video.hasAttribute('src'))unloadFilm()
   }
   if(still){
@@ -631,5 +662,5 @@ if(typeof __MEDIA_JSON__==='string'&&'serviceWorker'in navigator&&window.isSecur
 const layout=new ResizeObserver(measure)
 for(const el of [journey,stage,bar,standalone,...blocks])layout.observe(el)
 addEventListener('load',()=>{
-  if(['#home','#spices','#quote','#about','#markets'].includes(location.hash))go(location.hash,true,false)
+  if(['#home','#spices','#quote','#about','#markets'].includes(location.hash))go(location.hash,restorePosition)
 })
