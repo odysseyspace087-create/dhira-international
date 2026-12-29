@@ -68,12 +68,12 @@ function go(hash,instant=false,record=true) {
     deferFilm=false
     loadFilm()
   }
-  pause()
   toggleMenu(false)
-  const top = hash==='#home'?0:hash==='#markets'&&!still?target(last):
-    $(hash).getBoundingClientRect().top+scrollY-bar.offsetHeight
   if(record&&location.hash!==hash) history.pushState({},'',hash)
-  scrollToY(top,instant)
+  if(hash==='#home')return selectScene(0,true)
+  if(hash==='#markets'&&!still)return selectScene(last,instant)
+  pause()
+  scrollToY($(hash).getBoundingClientRect().top+scrollY-bar.offsetHeight,instant)
 }
 function toggleMenu(open){
   if(nav.classList.contains('visible')===open)return
@@ -99,7 +99,7 @@ addEventListener('popstate',()=>go(location.hash||'#home',true,false))
 const links=all('#nav a')
 const blocks=[$('#spices'),$('#about'),$('#quote')]
 let currentLink,start=0,span=0,progress=0,overEnd=0,marketTop=0
-let thresholds=[]
+let thresholds=[],previousY=0,spicesTop=0
 function progressAt(y){return span?Math.min(1,Math.max(0,(y-start)/span)):0}
 
 // Read section geometry together on layout changes. No section measurements
@@ -111,8 +111,10 @@ function measure(){
   const barHeight=bar.offsetHeight
   const marker=barHeight+Math.min(innerHeight*.36,250)
   const y=scrollY
+  previousY=y
   marketTop=standalone.getBoundingClientRect().top+y-marker
   thresholds=blocks.map(b=>b.getBoundingClientRect().top+y-marker)
+  spicesTop=thresholds[0]+marker-barHeight
   overEnd=start+journey.offsetHeight-Math.max(barHeight*1.8,innerHeight*.2)
   if(!still&&span!==oldSpan&&!playing){
     progress=progressAt(y)
@@ -137,6 +139,11 @@ function navigation(y=scrollY){
 function onScroll(){
   if(document.hidden)return
   const y=scrollY
+  // Let the page scroll normally within the catalogue. Once it is active,
+  // crossing its top on the way back skips the whole pinned timeline.
+  const returning=previousY>=thresholds[0]&&y<previousY&&y<spicesTop-2
+  previousY=y
+  if(!still&&returning)return go('#home',true,false)
   navigation(y)
   if(still)return
   if(deferFilm&&y<=start+span+innerHeight*.5){
@@ -150,9 +157,17 @@ function onScroll(){
 }
 addEventListener('scroll',onScroll,{passive:true})
 
-function selectScene(n){
+function selectScene(n,instant=false){
   pause()
-  scrollToY(target(n))
+  // Home and explicit scene links from below the film must bypass both
+  // browser smooth scrolling and the scrub tween between distant frames.
+  if(n!==0&&scrollY<=start+span)return scrollToY(target(n),instant)
+  scrollToY(n===0?0:target(n),true)
+  previousY=scrollY
+  progress=progressAt(previousY)
+  if(n===0)present(0)
+  jumpTo(progress*duration)
+  navigation(previousY)
 }
 all('.advance').forEach(button=>button.onclick=()=>selectScene(active+1))
 $('.scroll-cue').onclick=()=>active<last?selectScene(active+1):go('#spices')
