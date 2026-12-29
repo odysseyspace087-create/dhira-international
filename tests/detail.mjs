@@ -8,7 +8,7 @@ const url=process.env.TEST_URL||'http://127.0.0.1:'+server.address().port+'/'
 const browser=await chromium.launch({channel:process.env.TEST_CHANNEL||'chrome'})
 try{
   for(const [width,height,scale,expected] of [[1536,864,1,1080],[390,844,3,2160]]){
-    const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:scale,serviceWorkers:'block'})
+    const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width,height},deviceScaleFactor:scale,serviceWorkers:'block'})
     const ranges=[],errors=[]
     page.on('pageerror',e=>errors.push(e.message))
     page.on('request',r=>{

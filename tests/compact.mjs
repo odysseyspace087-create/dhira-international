@@ -13,7 +13,7 @@ const prefix=Buffer.concat(await Promise.all(Array.from({length:5},(_,i)=>
 const browser=await chromium.launch({channel:process.env.TEST_CHANNEL||'chrome'})
 try{
   for(const valid of [true,false]){
-    const ctx=await browser.newContext()
+    const ctx=await browser.newContext({isMobile:true,hasTouch:true})
     const requests=[]
     let blocked=false
     await ctx.addInitScript(()=>Object.defineProperty(navigator,'connection',{

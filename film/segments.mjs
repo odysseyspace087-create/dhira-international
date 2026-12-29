@@ -1,7 +1,7 @@
 import { createFile } from 'mp4box'
 
 // Repackage the existing 30 fps H.264 samples without encoding them again.
-export function segmentFilm(bytes){
+export function segmentFilm(bytes,gop=6){
   const frames=36, fps=30
   const file=createFile(true)
   file.onError=(kind,message)=>{throw Error(kind+': '+message)}
@@ -12,13 +12,13 @@ export function segmentFilm(bytes){
   const samples=file.getTrackSamplesInfo(track.id)
   if(samples.length!==24*fps||samples.some((s,i)=>
     s.cts!==s.dts||s.dts*fps!==i*track.timescale||s.duration*fps!==track.timescale||
-    s.is_sync!==(i%6===0)
-  ))throw Error('Expected 24 seconds of 30 fps video with six-frame GOPs')
+    s.is_sync!==(i%gop===0)
+  ))throw Error('Expected 24 seconds at 30 fps with GOP size '+gop)
 
   // The high-resolution tracks also supply isolated frames at rest. Keep
   // the AVC decoder configuration and byte boundaries out of the player JS.
   let detail
-  if(Math.min(track.video.width,track.video.height)>=1080){
+  if(gop===6&&Math.min(track.video.width,track.video.height)>=1080){
     const box=bytes.indexOf('avcC')-4
     const last=samples.at(-1)
     if(box<0||samples.some((s,i)=>i&&samples[i-1].offset+samples[i-1].size!==s.offset))

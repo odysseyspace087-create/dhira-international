@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 
 // Exercise native MP4 on the preview server and the segmented web build in dist.
 const url=process.env.TEST_URL||'http://127.0.0.1:4173/'
-const movie=/\/journey-[\w-]+\.(?:mp4|m4s)$/
+const movie=/\/journey-(?!\w+-2160-)[\w-]+\.(?:mp4|m4s)$/
 const segment=/\/journey-((?:wide|portrait)(?:-(?:540|1080|2160))?)-(\d+|stream)-[\w]+\.m4s$/
 const portraitMovie=/\/journey-portrait[\w-]*\.(?:mp4|m4s)$/
 const browser=await chromium.launch({channel:process.env.TEST_CHANNEL||'chrome'})
@@ -108,7 +108,7 @@ try{
   await rotate.setViewportSize({width:1024,height:768})
   try{await rotate.locator('#film-loader').waitFor({state:'detached'})}
   finally{portrait.resolve()}
-  assert.equal(await rotate.locator('.journey video:first-of-type').evaluate(v=>v.videoWidth),1280)
+  assert.equal(await rotate.locator('.journey video:first-of-type').evaluate(v=>v.videoWidth),1920)
   if(web){
     // A second rotation must retire the segmented player and its object URL.
     const objectURL=await rotate.locator('video:first-of-type').evaluate(v=>v.currentSrc)
@@ -118,7 +118,7 @@ try{
     await rotate.setViewportSize({width:390,height:844})
     await rotate.waitForFunction(()=>{
       const v=document.querySelector('video')
-      return v.currentSrc.startsWith('blob:')&&v.videoWidth===720&&v.readyState>=2
+      return v.currentSrc.startsWith('blob:')&&v.videoWidth===1080&&v.readyState>=2
     })
     const portraitURL=await rotate.locator('video:first-of-type').evaluate(v=>v.currentSrc)
     assert(await rotate.evaluate(src=>window.revoked.includes(src),objectURL))

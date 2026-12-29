@@ -2,7 +2,8 @@ import { gsap } from 'gsap/gsap-core'
 import { decorate, labelMap, initMapPins } from './decor'
 import { makeEnquiry } from './enquiry'
 import { createLoader } from './loader'
-import { media, filmQuality, openingBuffer, streamFor, appleTouchVideo } from './media'
+import { media, filmQuality, openingBuffer, streamFor, appleTouchVideo, desktopFilm } from './media'
+import { preloadUHD } from './uhd'
 import { startStream } from './stream'
 import { enhanceStillFrames } from './film-detail'
 import { preparePreview } from './preview'
@@ -24,10 +25,12 @@ const last=stops.length-1
 const duration=24, fps=30
 let active=0,still=false,failed=false,playing=false,frameId
 let deferFilm=['#spices','#about','#quote'].includes(location.hash)
-let quality=window.dhiraQuality??filmQuality()
+const desktop=desktopFilm()
+let quality=desktop?'-1080':window.dhiraQuality??filmQuality()
+let uhd,player=video
 let openingDeadline
 const appleVideo=appleTouchVideo()
-if(typeof __MEDIA_JSON__==='string')enhanceStillFrames(video)
+if(!desktop&&typeof __MEDIA_JSON__==='string')enhanceStillFrames(video)
 const loader=createLoader(failFilm)
 // Keep the still view as the default for reduced motion. On iOS a visitor
 // can explicitly start the film here even after the loader has timed out.
@@ -197,6 +200,7 @@ function watchFrame(){
 function seek(settled=false){
   if(still||playing||warming||waitingForPlay()||document.hidden||video.readyState<1)return
   let frame=Math.min(duration*fps-1,Math.max(0,Math.floor(playhead.time*fps)))
+  if(frame!==requestedFrame)uhd?.moving()
   // Only send the final position to the network when the local copy is
   // already showing this part of the timeline. Resume HD as soon as it lands.
   if(preview?.follow((frame+.15)/fps)&&!settled)return
@@ -214,7 +218,8 @@ function seek(settled=false){
   // A slow decoder can land on a nearby keyframe during fast travel. Always
   // resolve to the exact 30 fps target on the final update.
   if(slowDecoder&&!settled&&Math.abs(frame-requestedFrame)>4&&scrub.tween.isActive()){
-    frame=Math.min(duration*fps-6,Math.round(frame/6)*6)
+    const interval=stopStream&&quality==='-1080'?12:6
+    frame=Math.min(duration*fps-interval,Math.round(frame/interval)*interval)
   }
   if(frame===requestedFrame){
     if(preview?.active&&!video.seeking&&video.readyState>=2){
@@ -288,11 +293,14 @@ video.addEventListener('playing',()=>{
 })
 // Measure only the range containing the frame we will actually show.
 function checkBuffer(){
-  if(preview&&!preview.active){
+  if(!still&&(preview&&!preview.active||desktop&&!uhd)){
     const ranges=video.buffered
     if(ranges.length===1&&ranges.start(0)<.01&&ranges.end(0)>duration-.01){
-      preview.dispose()
+      preview?.dispose()
       preview=undefined
+      if(desktop&&!uhd&&typeof __MEDIA_JSON__==='string'&&video.readyState>=2){
+        uhd=preloadUHD(video,currentVariant,endPlayback,clip=>{if(player===clip)pause()})
+      }
     }
   }
   if(!loader.active||still||!video.hasAttribute('src'))return
@@ -375,11 +383,15 @@ video.addEventListener('error',()=>{
 function pause(){
   if(!playing)return
   playing=false
-  video.pause()
-  if(video.cancelVideoFrameCallback)video.cancelVideoFrameCallback(frameId)
+  player.pause()
+  if(player.cancelVideoFrameCallback)player.cancelVideoFrameCallback(frameId)
   else cancelAnimationFrame(frameId)
-  playhead.time=video.currentTime
+  playhead.time=player.currentTime
   requestedFrame=-1
+  if(player!==video){
+    player=video
+    seek(true)
+  }
   playButton.setAttribute('aria-pressed','false')
   playButton.querySelector('span').textContent='Play'
   // A wheel movement can reach the compositor before its event pauses Play.
@@ -392,30 +404,32 @@ function pause(){
 }
 function followFilm(_,frame){
   if(!playing)return
-  if(!video.seeking){
-    const time=frame?.mediaTime??video.currentTime
+  if(!player.seeking){
+    const time=frame?.mediaTime??player.currentTime
     present(time)
     scrollToY(positionAt(time),true)
   }
-  frameId=video.requestVideoFrameCallback?.(followFilm)??requestAnimationFrame(followFilm)
+  frameId=player.requestVideoFrameCallback?.(followFilm)??requestAnimationFrame(followFilm)
 }
 playButton.onclick=()=>{
   if(playing){pause();return}
   clearPriming()
   scrub.tween.pause()
-  if(video.currentTime>=duration-.1)video.currentTime=0
+  player=uhd?.player()??video
+  if(player.currentTime>=duration-.1)player.currentTime=0
   playing=true
   playButton.setAttribute('aria-pressed','true')
   playButton.querySelector('span').textContent='Pause'
-  video.play().catch(pause)
+  player.play().catch(pause)
   followFilm()
 }
-video.addEventListener('ended',()=>{
+function endPlayback(){
   if(!playing)return
   pause()
   present(duration)
   scrollToY(positionAt(duration),true)
-})
+}
+video.addEventListener('ended',endPlayback)
 addEventListener('wheel',pause,{passive:true})
 addEventListener('pointerdown',e=>{if(!playButton.contains(e.target))pause()},{passive:true})
 addEventListener('touchmove',pause,{passive:true})
@@ -458,6 +472,8 @@ async function unpack(variant){
 let currentVariant
 function unloadFilm(){
   clearTimeout(openingDeadline)
+  uhd?.dispose()
+  uhd=undefined
   preview?.dispose()
   preview=undefined
   if(priming)video.pause()
@@ -488,7 +504,8 @@ function retryNative(){
   }else loadFilm(true)
 }
 function enhanced(){
-  return quality==='-2160'||quality==='-1080'
+  // A desktop retry must always keep the original Full HD floor.
+  return !desktop&&(quality==='-2160'||quality==='-1080')
 }
 // A fast connection estimate doesn't guarantee a smooth 4K decode. A real
 // decoder error or a stalled opening gets a single retry at the lighter HD
@@ -519,7 +536,7 @@ async function loadFilm(nativeOnly=false){
     }
     if(!nativeOnly&&!appleVideo)stopStream=startStream(video,stream,duration,checkBuffer,retryNative,loader,()=>preview?.prime())
     if(stopStream&&warming){
-      preview=preparePreview(video,variant,present,()=>{
+      if(!desktop)preview=preparePreview(video,variant,present,()=>{
         seek(!scrub.tween.isActive())
         checkBuffer()
       })
@@ -527,7 +544,7 @@ async function loadFilm(nativeOnly=false){
         openingDeadline=setTimeout(()=>{
           if(loader.active&&!warming&&!video.seeking&&video.readyState>=2&&requestedFrame>=0)loader.ready()
           else if(loader.active&&preview?.ready)retryNative()
-        },5500)
+        },desktop?9500:5500)
       }
     }
     bufferTarget=openingBuffer(stopStream&&stream,quality==='-540')

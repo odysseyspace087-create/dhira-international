@@ -52,6 +52,17 @@ if(!only||only==='720'){
     '-movflags','+faststart','output/Dhira-Preview-'+name+'.mp4')
 }
 if(!only||only==='1080'){
+  // Full HD scroll track. Encode directly from the camera pass
+  // at the same 30 fps, with a longer GOP for smaller transfers.
+  const size=dimensions(pass,1080).join(':')
+  const filter='scale='+size+':flags=lanczos:in_range=full:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,'+
+    'setsar=1,format=yuv420p,unsharp=5:5:.28:5:5:0'
+  ffmpeg('-y','-filter_threads','3','-threads','3','-framerate','30','-i',folder+'/%05d.jpg','-an','-vf',filter,
+    '-c:v','libx264','-threads','5','-preset','slow','-profile:v','high','-level:v','4.0','-crf','20',
+    '-maxrate','3400k','-bufsize','2600k','-x264-params','aq-mode=3:chroma-qp-offset=-4',
+    '-g','12','-keyint_min','12','-sc_threshold','0','-bf','0','-refs','1','-pix_fmt','yuv420p',
+    '-colorspace','bt709','-color_range','tv','-color_primaries','bt709','-color_trc','bt709',
+    '-video_track_timescale','15360','-movflags','+faststart','output/Dhira-Scrub-'+name+'-1080.mp4')
   await sharp(first).resize(...dimensions(pass,1080)).sharpen({sigma:1.1,m1:.5,m2:1.1})
     .webp({quality:91,effort:5}).toFile('output/Dhira-Background-'+name+'.webp')
 }

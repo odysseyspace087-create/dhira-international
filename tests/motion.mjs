@@ -12,7 +12,7 @@ try{
     const video=document.querySelector('.journey video')
     return !document.documentElement.classList.contains('film-loading')&&video?.readyState>=2&&!video.seeking
   })
-  assert.deepEqual(await page.locator('.journey video').evaluate(v=>[v.videoWidth,v.videoHeight]),[1280,720])
+  assert.deepEqual(await page.locator('.journey video:first-of-type').evaluate(v=>[v.videoWidth,v.videoHeight]),[1920,1080])
   console.table(await page.evaluate(async()=>{
     const video=document.querySelector('.journey video')
     const rail=document.querySelector('.journey')

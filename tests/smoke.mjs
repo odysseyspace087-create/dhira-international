@@ -11,7 +11,7 @@ const offline=url.startsWith('file:')
 const browser=await chromium.launch({channel:process.env.TEST_CHANNEL||'chrome',headless:true})
 const starts=[0,1.81,4.25,8.75,11.3,15.4,19]
 const duration=24
-const videoSelector='.journey video'
+const videoSelector='.journey video:first-of-type'
 const chapterSelector='.journey .story.current'
 const navigation=[
   ['Home','#home'],['Export Markets','#markets'],['Our Spices','#spices'],
@@ -24,7 +24,7 @@ async function checkChapter(page,index){
 }
 async function checkFilm(page){
   const {width,height}=page.viewportSize()
-  const size=width/height>=5/4?[1280,720]:[720,1280]
+  const size=width/height>=5/4?[1920,1080]:[1080,1920]
   const small=width<=760||width<=950&&height>=width
   const normal=small?Math.max(2850,4.35*height):Math.max(3500,5.35*height)
   const span=await page.locator('.journey').evaluate(r=>r.offsetHeight-r.querySelector('.stage').offsetHeight)
@@ -151,7 +151,7 @@ try{
   assert(await page.evaluate(()=>scrollY>0))
   await page.evaluate(()=>{
     const film=document.querySelector('.journey video')
-    window.handoff=[film.currentTime]
+    window.handoff=[(document.querySelector('.film-uhd:not([hidden])')||film).currentTime]
     film.addEventListener('seeked',()=>window.handoff.push(film.currentTime),{once:true})
   })
   await page.mouse.wheel(0,55)

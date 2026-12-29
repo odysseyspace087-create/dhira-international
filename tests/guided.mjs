@@ -7,7 +7,7 @@ const browser=await chromium.launch({channel:process.env.TEST_CHANNEL||'chrome',
 const url=process.env.TEST_URL||pathToFileURL(resolve('index.html')).href
 try{
   const page=await browser.newPage({viewport:{width:1440,height:900}})
-  // Exercise Full HD on the web and the standard embedded or file preview locally.
+  // Exercise the desktop Full HD floor for all builds.
   await page.addInitScript(()=>{
     Object.defineProperty(navigator,'hardwareConcurrency',{value:8})
     Object.defineProperty(navigator,'deviceMemory',{value:8})
@@ -25,8 +25,7 @@ try{
     const video=document.querySelector('.journey video')
     return !document.documentElement.classList.contains('film-loading')&&video?.readyState>=2&&!video.seeking
   })
-  const web=await page.locator('script[src*="static/script-"]').count()>0
-  assert.deepEqual(await page.locator('.journey video:first-of-type').evaluate(v=>[v.videoWidth,v.videoHeight]),web?[1920,1080]:[1280,720])
+  assert.deepEqual(await page.locator('.journey video:first-of-type').evaluate(v=>[v.videoWidth,v.videoHeight]),[1920,1080])
   const started=Date.now()
   await page.locator('.play-journey').click()
   const shots=[
@@ -37,7 +36,7 @@ try{
     await page.waitForFunction(seconds=>{
       const rail=document.querySelector('.journey'),stage=document.querySelector('.stage')
       const position=(scrollY-rail.offsetTop)/(rail.offsetHeight-stage.offsetHeight)
-      return position*24>=seconds && rail.querySelector('video').currentTime>=seconds-.15
+      return position*24>=seconds && (rail.querySelector('.film-uhd:not([hidden])')||rail.querySelector('video')).currentTime>=seconds-.15
     },seconds,{timeout:13000})
     assert.equal(await page.locator('.journey .story.current').getAttribute('data-start'),chapter,key)
     assert.equal(await page.locator('.play-journey').getAttribute('aria-pressed'),'true')

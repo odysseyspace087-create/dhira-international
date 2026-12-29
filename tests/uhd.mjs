@@ -12,11 +12,12 @@ try{
   // Check both orientations with the same 3,072 physical pixels on the long
   // edge. A high-DPI display alone must not select a heavyweight motion track.
   for(const [width,height,dpr,downlink,cores,memory,expected,timeline] of [
-    [1536,864,2,60,12,8,2160,true], [432,768,4,60,12,8,2160,true],
+    [1536,864,2,60,12,8,1080,true], [432,768,4,60,12,8,2160,true],
     [1536,864,1,24,4,4,1080,true],  [390,844,3,24,4,4,1080,true],
-    [1536,864,2,10,12,8,720,true],  [390,844,3,10,8,8,720,true],
+    [1536,864,2,10,12,8,1080,true],  [390,844,3,10,8,8,720,true],
     [1536,864,2,60,8,8,1080], [1536,864,2,60,12,4,1080],
-    [1536,864,2,3,8,8,540], [1536,864,2,1.5,8,8,540]
+    [1536,864,2,3,8,8,1080], [1536,864,2,1.5,2,2,1080],
+    [390,844,2,1.5,4,4,540]
   ]){
     const portrait=width<height
     const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:dpr,

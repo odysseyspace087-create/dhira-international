@@ -8,13 +8,13 @@ import {readdir,readFile} from 'node:fs/promises'
 const browser=await chromium.launch({channel:process.env.TEST_CHANNEL||'chrome'})
 const server=await serve()
 const url='http://127.0.0.1:'+server.address().port+'/'
-const segment=/\/journey-wide(?:-540)?-10-[\w]+\.m4s(?:\?|$)/
+const segment=/\/journey-wide-1080-10-[\w]+\.m4s(?:\?|$)/
 const [serveFile]=server.listeners('request')
 const files=await readdir('dist/static')
 const partial=Buffer.concat(await Promise.all(Array.from({length:9},(_,i)=>
-  readFile('dist/static/'+files.find(f=>f.startsWith('journey-wide-'+(i+1)+'-'))))))
+  readFile('dist/static/'+files.find(f=>f.startsWith('journey-wide-1080-'+(i+1)+'-'))))))
 const prefix=Buffer.concat(await Promise.all([1,2].map(i=>
-  readFile('dist/static/'+files.find(f=>f.startsWith('journey-wide-'+i+'-'))))))
+  readFile('dist/static/'+files.find(f=>f.startsWith('journey-wide-1080-'+i+'-'))))))
 
 async function check(mode){
   const page=await browser.newPage({viewport:{width:1366,height:768}})
@@ -25,12 +25,12 @@ async function check(mode){
   const cookies=[]
   page.on('pageerror',e=>errors.push(e.message))
   page.on('request',r=>{
-    if(/\/journey-.*\.mp4(?:\?|$)/.test(r.url()))errors.push('Unexpected native fallback '+r.url())
+    if(/\/journey-.*-1080-.*\.mp4(?:\?|$)/.test(r.url()))errors.push('Unexpected native fallback '+r.url())
   })
   async function intercept(req,res){
     // Exercise range recovery even if the optional preview is unavailable.
     if(mode==='opening'&&req.url.includes('/preview-wide-'))return res.writeHead(503).end()
-    if(req.url.includes('journey-wide-stream-')){
+    if(req.url.includes('journey-wide-1080-stream-')){
       // Exercise fragment fallback on a CDN that ignores a range header.
       if(req.headers.range)return res.writeHead(200,{'Cache-Control':'no-store'}).end(prefix)
       if(mode==='opening'){
@@ -108,7 +108,12 @@ async function check(mode){
         return v.currentSrc!==old&&v.currentSrc.startsWith('blob:')&&v.videoHeight>v.videoWidth&&
           v.readyState>=2&&!v.seeking&&Math.abs(v.currentTime-10.7)<.1
       },src)
-      await page.waitForLoadState('networkidle')
+      // The new orientation continues preloading UHD after HD is playable.
+      // Verify the new media is buffered instead of waiting for global idle.
+      await page.waitForFunction(()=>{
+        const r=document.querySelector('video').buffered
+        return r.length===1&&r.start(0)<.01&&r.end(0)>23.9
+      })
     }else{
       await page.waitForFunction(()=>{
         const v=document.querySelector('video'),b=v.buffered

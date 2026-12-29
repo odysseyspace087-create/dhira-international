@@ -32,13 +32,19 @@ const streams={}
 for(const variant of variants){
   const target='journey-'+variant.toLowerCase()
   if(web)await publish('preview-'+variant.toLowerCase()+'.mp4',await readFile('film/output/Dhira-Preview-'+variant+'.mp4'))
-  for(const suffix of web?['','-540','-1080','-2160']:['','-540']){
+  for(const suffix of web?['','-540','-1080','-2160']:['','-540','-1080']){
     const name=target+suffix
     const mp4=await readFile('film/output/Dhira-Scroll-'+variant+suffix+'.mp4')
     await publish(name+'.mp4',mp4)
     if(web){
       const {segmentFilm}=await import('./film/segments.mjs')
-      const {codec,seconds,segments,detail}=segmentFilm(mp4)
+      // Keep the full-bitrate MP4 and its byte index for native players and
+      // individual stills. Only the seekable stream uses the lean HD encode.
+      const source=segmentFilm(mp4)
+      const {detail}=source
+      const {codec,seconds,segments}=suffix==='-1080'
+        ?segmentFilm(await readFile('film/output/Dhira-Scrub-'+variant+'-1080.mp4'),12)
+        :source
       if(detail)await publish(name+'.json',Buffer.from(JSON.stringify(detail)))
       // A small independently playable opening gets the first frame on
       // screen. On constrained connections keep a single uninterrupted
@@ -141,7 +147,7 @@ async function buildOffline() {
   for(const name of variants){
     const variant=name.toLowerCase(),file=media+'/journey-'+variant
     posters[variant]=await data(file+'.webp','image/webp')
-    const mp4=await readFile(file+'.mp4')
+    const mp4=await readFile(file+'-1080.mp4')
     const chunk=384*1024
     for(let offset=0;offset<mp4.length;offset+=chunk){
       const part=mp4.subarray(offset,offset+chunk).toString('base64')

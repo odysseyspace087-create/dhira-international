@@ -8,22 +8,22 @@ import {serve} from './http.mjs'
 const server=await serve()
 const base='http://127.0.0.1:'+server.address().port+'/'
 const browser=await chromium.launch({channel:process.env.TEST_CHANNEL||'chrome'})
-// CSS viewport at DPR 1 and the expected decoded short side on a fast connection.
+// CSS viewports at DPR 1, including desktop windows narrower than a phone.
 const views=[
-  [390,844,720],[320,568,720],[430,932,720],[768,1024,720],[999,800,720],[1000,800,720],
-  [1440,900,1080],[1920,810,1080],[810,1440,1080],[844,390,720],[600,340,720],
-  [2560,1440,1080],[1440,2560,1080],[3072,1728,2160],[1728,3072,2160]
+  [390,844],[320,568],[430,932],[768,1024],[999,800],[1000,800],
+  [1440,900],[1920,810],[810,1440],[844,390],[600,340],
+  [2560,1440],[1440,2560],[3072,1728],[1728,3072]
 ]
 try{
   for(const compact of [false,true]){
-    const page=await browser.newPage({serviceWorkers:'block'})
+    const page=await browser.newPage({serviceWorkers:'block',hasTouch:compact,isMobile:compact})
     await page.addInitScript(compact=>{
       Object.defineProperty(navigator,'hardwareConcurrency',{value:compact?2:12})
       Object.defineProperty(navigator,'deviceMemory',{value:8})
       Object.defineProperty(navigator,'connection',{value:{effectiveType:'4g',downlink:60}})
     },compact)
     await page.route('**/api/business',r=>r.fulfill({json:[]}))
-    for(const [width,height,resolution] of views){
+    for(const [width,height] of views){
       await page.setViewportSize({width,height})
       await page.goto(base+'?width='+width+'#markets')
       await page.waitForSelector('.film-pins.interactive')
@@ -31,11 +31,11 @@ try{
         const v=document.querySelector('video')
         return v.readyState>=2&&!v.seeking&&v.currentTime>23.3
       },null,{timeout:6000}).catch(async error=>{
-        console.error({width,height,compact},await page.locator('video').evaluate(v=>[v.videoWidth,v.readyState,v.currentTime,v.seeking]))
+        console.error({width,height,compact},await page.locator('video:first-of-type').evaluate(v=>[v.videoWidth,v.readyState,v.currentTime,v.seeking]))
         throw error
       })
-      const short=compact?540:resolution,long=short*16/9
-      assert.deepEqual(await page.locator('video').evaluate(v=>[v.videoWidth,v.videoHeight]),
+      const short=compact?540:1080,long=short*16/9
+      assert.deepEqual(await page.locator('video:first-of-type').evaluate(v=>[v.videoWidth,v.videoHeight]),
         width/height>=5/4?[long,short]:[short,long],width+'×'+height)
       const actual=await page.evaluate(()=>{
         const v=document.querySelector('video')
@@ -69,7 +69,7 @@ try{
       const issues=actual.filter(p=>!p.clickable||p.wine<4)
       assert.deepEqual(issues,[],width+'×'+height+' '+JSON.stringify(issues))
     }
-    console.log('All map pins align with decoded pixels across',views.length,'viewports at',compact?'540p':'720p, 1080p and 2160p')
+    console.log('All map pins align with decoded pixels across',views.length,'viewports at',compact?'540p':'1080p')
     await page.close()
   }
 }finally{

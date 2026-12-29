@@ -12,6 +12,14 @@ export function appleTouchVideo(){
     (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
 }
 
+// A narrow desktop window or a low network estimate must not change the
+// minimum resolution. Touch laptops with a mouse also use the desktop path.
+export function desktopFilm(){
+  if(appleTouchVideo()||navigator.userAgentData?.mobile||
+    /Android|Mobile|Tablet/i.test(navigator.userAgent))return false
+  return !matchMedia('(pointer: coarse)').matches||matchMedia('(any-pointer: fine)').matches
+}
+
 // Measure seconds of contiguous video gained per second of real time. Start
 // conservatively until we have a sample, but never wait to sample a cache hit.
 export function openingBuffer(stream,compact){
@@ -23,7 +31,7 @@ export function openingBuffer(stream,compact){
   const start=stream&&hint?.href===(stream.start?stream.urls[0]:stream.body)?hint.start:performance.now()
   // A fast cached prefix says little about the network. Reserve enough for
   // a wheel gesture on desktop and a longer inertial swipe on touch screens.
-  const desktop=matchMedia('(pointer: fine)').matches
+  const desktop=desktopFilm()
   // On a fresh desktop a fast start can be followed by a transport stall.
   // Cover the whole six-second opening scrub before allowing wheel input.
   const reserve=hint?.returning?(desktop?3.59:6):(desktop?6:2.4)
@@ -33,6 +41,13 @@ export function openingBuffer(stream,compact){
     if(ahead>0&&!first)first={ahead,now}
     if(first&&ahead>first.ahead&&now-first.now>=250)
       rate=1000*(ahead-first.ahead)/(now-first.now)
+    // A rapid scroll can traverse the timeline in about five seconds.
+    // Build more headroom on a cold, slower connection without delaying a
+    // cached start. Never wait for the 4K download here.
+    if(desktop&&stream?.start&&!hint?.returning){
+      if(rate===undefined)return minimum
+      return Math.max(minimum,Math.min(12,24-rate*4.8))
+    }
     if(rate===undefined)return ahead+.001>=minimum?minimum:6
     if(compact&&rate<2)return 6
     // Inertia can carry one swipe past six seconds. Reserve five segments
@@ -67,6 +82,7 @@ export function compactFilm(){
 // Use physical display pixels, including Retina screens. Keep this decision
 // stable through a scroll or a rotation to avoid competing video downloads.
 export function filmQuality(){
+  if(desktopFilm())return '-1080'
   if(compactFilm())return '-540'
   if(location.protocol==='file:'||window.embeddedFilm)return ''
   const {connection,deviceMemory:memory,hardwareConcurrency:cores}=navigator

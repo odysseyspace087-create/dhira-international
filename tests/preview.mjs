@@ -37,7 +37,7 @@ async function check(variant,width,height,compact=false,offline=false){
     }
     if(!res.destroyed)respond(req,res)
   }
-  const page=await browser.newPage({viewport:{width,height},isMobile:width<height,hasTouch:width<height,serviceWorkers:'block'})
+  const page=await browser.newPage({viewport:{width,height},isMobile:true,hasTouch:true,serviceWorkers:'block'})
   page.setDefaultTimeout(8000)
   server.off('request',respond).on('request',intercept)
   try{

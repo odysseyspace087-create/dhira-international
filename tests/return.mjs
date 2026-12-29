@@ -10,8 +10,8 @@ let delay=false,requests=0,streams=0
 const resume=Promise.withResolvers()
 server.removeListener('request',respond)
 server.on('request',(req,res)=>{
-  if(req.url.includes('journey-wide-stream-'))streams++
-  if(delay&&/journey-wide-([1-9]\d*)-/.test(req.url)){
+  if(req.url.includes('journey-wide-1080-stream-'))streams++
+  if(delay&&/journey-wide-1080-([1-9]\d*)-/.test(req.url)){
     return resume.promise.then(()=>respond(req,res))
   }
   if(req.url==='/'){
@@ -33,13 +33,13 @@ try{
   // Simulate closing a tab partway through the video. Keep only the
   // first 3.6 seconds, then force a miss in the normal HTTP cache.
   await first.waitForFunction(async()=>{
-    const cache=await caches.open('dhira-film-Wide')
+    const cache=await caches.open('dhira-film-Wide-1080')
     return (await cache.keys()).length===19
   })
   await first.evaluate(async()=>{
-    const cache=await caches.open('dhira-film-Wide')
+    const cache=await caches.open('dhira-film-Wide-1080')
     for(const key of await cache.keys()){
-      if(!/journey-wide-[12]-/.test(key.url))await cache.delete(key)
+      if(!/journey-wide-1080-[12]-/.test(key.url))await cache.delete(key)
     }
   })
   await (await context.newCDPSession(first)).send('Network.clearBrowserCache')
@@ -58,7 +58,7 @@ try{
   const elapsed=Date.now()-start
   assert.ok(result.fromServiceWorker())
   assert.equal(await page.locator('script[src]').getAttribute('src'),script)
-  assert.equal(await page.locator('video:first-of-type').evaluate(v=>v.videoWidth),1280)
+  assert.equal(await page.locator('video:first-of-type').evaluate(v=>v.videoWidth),1920)
   const buffered=await page.locator('video:first-of-type').evaluate(v=>v.buffered.end(0))
   assert.ok(Math.abs(buffered-3.6)<.01,'A cached wheel gesture should be available during a stall')
   resume.resolve()
