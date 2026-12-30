@@ -81,13 +81,20 @@ export function initPriceTicker(root) {
     if (!paused && reduced.matches) root.classList.add('price-opt-in')
     setMotion()
   }
-  expand.onclick = () => {
-    board.hidden = !board.hidden
-    expand.setAttribute('aria-expanded',String(!board.hidden))
+  function showBoard(open) {
+    board.hidden = !open
+    expand.setAttribute('aria-expanded',String(open))
+    if (open) board.scrollTop = 0
   }
+  expand.onclick = () => showBoard(board.hidden)
+  function dismissOutside(event) {
+    if (!board.hidden && !root.contains(event.target)) showBoard(false)
+  }
+  document.addEventListener('pointerdown',dismissOutside)
+  document.addEventListener('focusin',dismissOutside)
   root.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !board.hidden) {
-      expand.click()
+      showBoard(false)
       expand.focus()
     }
   })
@@ -98,6 +105,7 @@ export function initPriceTicker(root) {
     root.classList.add('price-away')
     new IntersectionObserver(([entry]) => {
       root.classList.toggle('price-away',!entry.isIntersecting)
+      if (!entry.isIntersecting) showBoard(false)
     }).observe(root)
   }
   function render(snapshot) {
@@ -107,8 +115,7 @@ export function initPriceTicker(root) {
       comparison.textContent = 'INR'
       belt.replaceChildren(element('span','Prices unavailable','price-error'))
       find('.price-tools').hidden = true
-      board.hidden = true
-      expand.setAttribute('aria-expanded','false')
+      showBoard(false)
       find('tbody').replaceChildren()
       root.classList.add('price-offline')
       return

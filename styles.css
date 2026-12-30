@@ -265,12 +265,22 @@ p{color:var(--muted);font-size:clamp(16px,1.17vw,19px);line-height:1.8}
 
 .still-markets{display:none}
 .block{padding-block:clamp(82px,8vw,138px)}
-/* Prices belong to the catalogue, outside the sticky film and header. */
-.range:has(.price-strip:not([hidden])){padding-top:0}
+/* Keep the strip in document flow between the film and the catalogue.
+   Its containing block spans all the sections below the film. */
+.price-strip:not([hidden]) + .range{padding-top:clamp(44px,4.6vw,76px)}
+:is(.range,.about,.quote,footer){scroll-margin-top:var(--price-height,0px)}
+:is(.range,.about,.quote,footer) :is(a,button,input,textarea,select,summary){
+  scroll-margin-top:calc(var(--price-height,0px) + 32px)
+}
+/* Extend the sticky containing block through the footer without adding
+   scroll distance. A tall footer can otherwise push the strip off screen. */
+main{margin-bottom:calc(-1 * var(--footer-height,0px))}
+main::after{content:'';display:block;height:var(--footer-height,0px);pointer-events:none}
 .price-strip{
+  position:sticky;top:var(--bar);z-index:5;
   --ticker-gold:#edcb88;--ticker-paper:#fff9ef;
   color:var(--ticker-paper);background:#590d21;border-bottom:2px solid var(--gold);
-  margin-bottom:clamp(44px,4.6vw,76px);font-variant-numeric:tabular-nums
+  font-variant-numeric:tabular-nums
 }
 .price-strip [hidden]{display:none}
 .price-bar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;min-height:78px}
@@ -315,7 +325,13 @@ p{color:var(--muted);font-size:clamp(16px,1.17vw,19px);line-height:1.8}
 .price-paused .price-motion path:first-of-type,.price-strip:not(.price-paused) .price-motion path:last-child{display:none}
 .price-expand .i{width:15px;height:15px;color:var(--ticker-gold)}
 .price-expand[aria-expanded=true] .i{transform:rotate(180deg)}
-#price-board{background:var(--cream);color:var(--ink);padding:24px 0 30px}
+#price-board{
+  position:absolute;inset:100% 0 auto;overflow-y:auto;overscroll-behavior:contain;
+  max-height:calc(var(--height) - var(--bar) - var(--price-height,0px));
+  background:var(--cream);color:var(--ink);padding:24px 0 30px;
+  border-bottom:2px solid var(--gold);box-shadow:0 14px 24px #2c160c24
+}
+#price-board:focus-visible{outline:2px solid var(--gold);outline-offset:-3px}
 .price-info{font-size:15px}
 .price-info p{font-size:13px;line-height:1.6;margin:4px 0 14px}
 #price-board table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.5}
@@ -332,7 +348,7 @@ p{color:var(--muted);font-size:clamp(16px,1.17vw,19px);line-height:1.8}
   .price-belt li{padding-inline:20px}
 }
 @media(max-width:740px){
-  .price-strip{margin-bottom:36px}
+  .price-strip:not([hidden]) + .range{padding-top:36px}
   .price-bar{grid-template-columns:minmax(0,1fr) auto;padding-top:9px}
   .price-key{border:0;padding:0}
   .price-key svg{width:20px;height:20px}
@@ -351,6 +367,13 @@ p{color:var(--muted);font-size:clamp(16px,1.17vw,19px);line-height:1.8}
   .price-key svg{display:none}
   .price-tools{gap:0}
   .price-tools button{font-size:12px;gap:4px}
+}
+@media(max-height:500px) and (min-width:540px){
+  .price-bar{grid-template-columns:auto minmax(0,1fr) auto;min-height:56px;padding-top:0}
+  .price-key{padding-right:10px;border-right:1px solid #edcb886b}
+  .price-key svg{display:none}
+  .price-window{grid-row:auto;grid-column:auto;margin:0;border:0}
+  .price-tools:before{display:block}
 }
 .range-heading{display:flex;justify-content:space-between;align-items:end;gap:26px;margin-bottom:50px}
 .block .kicker{margin-bottom:18px}

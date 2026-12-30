@@ -25,7 +25,8 @@ async function check(mobile){
   },seconds)
   async function atSpices(){
     await page.waitForFunction(()=>
-      Math.abs(document.querySelector('#spices').getBoundingClientRect().top-document.querySelector('.mast').offsetHeight)<1)
+      Math.abs(document.querySelector('#spices').getBoundingClientRect().top-
+        document.querySelector('.mast').offsetHeight-document.querySelector('.price-strip').offsetHeight)<1)
     // Let Chrome finish its native smooth scroll before the next gesture.
     await page.waitForTimeout(160)
   }
@@ -87,7 +88,8 @@ async function check(mobile){
     await nav(hash)
     await page.waitForFunction(hash=>{
       const y=document.querySelector(hash).getBoundingClientRect().top
-      return Math.abs(y-document.querySelector('.mast').offsetHeight)<1||
+      const offset=document.querySelector('.mast').offsetHeight+document.querySelector('.price-strip').offsetHeight
+      return Math.abs(y-offset)<1||
         scrollY+innerHeight>=document.documentElement.scrollHeight-1
     },hash)
     await page.waitForTimeout(160)

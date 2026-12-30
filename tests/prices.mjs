@@ -101,6 +101,49 @@ try {
   assert.equal(requests.length,0)
   console.log('Sample prices, keyboard controls, movement, reduced motion and eight viewport widths passed.')
 
+  // Exercise the native sticky boundary with different header and strip
+  // heights, including a landscape phone with a taller footer than the page area.
+  for(const [width,height] of [[1366,768],[390,844],[320,568],[667,375],[568,320]]){
+    await page.setViewportSize({width,height})
+    await page.waitForFunction(()=>{
+      const strip=document.querySelector('.price-strip')
+      return parseFloat(getComputedStyle(strip).getPropertyValue('--price-height'))===strip.offsetHeight
+    })
+    const positions=await page.evaluate(async()=>{
+      const box=selector=>document.querySelector(selector).getBoundingClientRect()
+      const header=box('.mast').bottom
+      const origin=scrollY+box('#spices').top-header-box('.price-strip').height
+      const offset=async y=>{
+        scrollTo({top:y,behavior:'instant'})
+        await new Promise(requestAnimationFrame)
+        return Math.round(box('.price-strip').top-header)
+      }
+      const results=[]
+      for(const y of [origin-90,origin+1,origin+250,scrollY+box('#about').top,
+          scrollY+box('#quote').top,document.body.scrollHeight,origin+90,origin+1,origin-90,0])
+        results.push(await offset(y))
+      return results
+    })
+    assert.deepEqual(positions.slice(0,-1),[90,0,0,0,0,0,0,0,90], 'Sticky transition at '+width)
+    assert(positions.at(-1)>height,'Prices should be outside the home screen')
+    await page.evaluate(()=>document.querySelector('#quote').scrollIntoView())
+    await page.waitForFunction(()=>Math.abs(document.querySelector('#quote').getBoundingClientRect().top-
+      document.querySelector('.price-strip').getBoundingClientRect().bottom)<2)
+    const before=await page.evaluate(()=>scrollY)
+    await expand.click()
+    assert(await board.isVisible())
+    assert(await board.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight+1))
+    assert.equal(await page.evaluate(()=>scrollY),before)
+    await page.keyboard.press('Tab')
+    assert(await board.evaluate(el=>el===document.activeElement))
+    await page.keyboard.press('Escape')
+    assert(!await board.isVisible())
+    await expand.click()
+    await page.locator('#enquiry [name=email]').focus()
+    assert(!await board.isVisible())
+  }
+  console.log('Ticker pinned to the header through the footer, released above Our Spices, and cleared the quote form.')
+
   if(server){
     // Exercise the exact same bundle in feed mode with local, synthetic HTTP fixtures.
     await page.route(base+'*',async route=>{

@@ -17,6 +17,7 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const wide=matchMedia('(min-aspect-ratio: 5/4)')
 const compact=matchMedia('(max-height: 530px) and (max-width: 599px), (max-height: 339px)')
 const journey=$('.journey'),stage=$('.stage'),bar=$('.mast')
+const ticker=$('.price-strip'),footer=$('footer')
 const stories=all('.stories .story'), nav=$('#nav'), menu=$('.menu')
 const video=$('.film video'), pins=$('.film-pins'), playButton=$('.play-journey')
 const standalone=$('#markets')
@@ -88,7 +89,9 @@ function go(hash,{instant=false,record=true,fromHeader=false}={}) {
     }
     return selectScene(scene,instant||fromHeader)
   }
-  const top=$(hash).getBoundingClientRect().top+scrollY-bar.offsetHeight
+  const section=$(hash)
+  const top=section.getBoundingClientRect().top+scrollY-bar.offsetHeight-
+    (blocks.includes(section)?ticker.offsetHeight:0)
   // A direct visit to the catalogue defers the movie. Have its opening
   // image ready for the first upward scroll even on a slow connection.
   if(hash==='#spices'&&!still)prepareReturn()
@@ -192,13 +195,17 @@ function measure(){
   start=journey.offsetTop
   span=journey.offsetHeight-stage.offsetHeight
   const barHeight=bar.offsetHeight
+  const priceHeight=ticker.offsetHeight
+  const footerHeight=footer.offsetHeight
   const marker=barHeight+Math.min(innerHeight*.36,250)
   const y=scrollY
   previousY=y
   marketTop=standalone.getBoundingClientRect().top+y-marker
-  thresholds=blocks.map(b=>b.getBoundingClientRect().top+y-marker)
+  thresholds=blocks.map(b=>b.getBoundingClientRect().top+y-marker-priceHeight)
   spicesTop=thresholds[0]+marker-barHeight
   overEnd=start+journey.offsetHeight-Math.max(barHeight*1.8,innerHeight*.2)
+  document.documentElement.style.setProperty('--price-height',priceHeight+'px')
+  document.documentElement.style.setProperty('--footer-height',footerHeight+'px')
   if(!still&&!holdingMap&&!mapStill.isConnected&&span!==oldSpan&&!playing){
     progress=progressAt(y)
     jumpTo(progress*duration)
@@ -736,9 +743,9 @@ configure()
 if(typeof __MEDIA_JSON__==='string'&&'serviceWorker'in navigator&&window.isSecureContext){
   navigator.serviceWorker.register('/navigation-worker.js').catch(()=>{})
 }
-initPriceTicker($('.price-strip'))
+initPriceTicker(ticker)
 const layout=new ResizeObserver(measure)
-for(const el of [journey,stage,bar,standalone,...blocks])layout.observe(el)
+for(const el of [journey,stage,bar,standalone,ticker,footer,...blocks])layout.observe(el)
 addEventListener('load',()=>{
   if(['#home','#spices','#quote','#about','#markets'].includes(location.hash))go(location.hash,restorePosition)
 })
