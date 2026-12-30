@@ -229,6 +229,7 @@ p{color:var(--muted);font-size:clamp(16px,1.17vw,19px);line-height:1.8}
 .stage .btn.primary:hover{background:var(--accent);border-color:var(--accent)}
 .stage :focus-visible,.over-film :focus-visible{outline-color:#ffdfa1}
 .film-pins{position:absolute;z-index:2}
+.film-pins:not(.interactive){visibility:hidden}
 @media(min-aspect-ratio:4/5){
   .markets .film{top:28%;transform:translate(-50%,-28%)}
   .markets br{display:none}
@@ -313,6 +314,7 @@ input,select,textarea{display:block;width:100%;min-width:0;background:#fff;borde
 small{font-weight:450;font-size:13px;color:var(--muted)}
 .quantity{display:grid;grid-template-columns:1fr minmax(96px,40%);gap:10px}
 .full{grid-column:1/-1}
+#enquiry input[hidden]{display:none}
 textarea{height:115px;resize:vertical}
 .submission{gap:24px}
 #enquiry .btn:disabled{cursor:wait;opacity:.7}

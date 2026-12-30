@@ -103,6 +103,11 @@ export function makeEnquiry(go, selectScene) {
   const online = /^https?:$/.test(location.protocol);
   const draft = new URLSearchParams(location.search).get("preview");
   const copyOnly = !online || draft !== null;
+  let suggestedCountry = "";
+  let countryEdited = false;
+  form.addEventListener("reset", () => {
+    countryEdited = false;
+  });
   let connection;
   let metric = () => {};
   // A visitor can reach the form before window.load (especially on mobile).
@@ -124,6 +129,11 @@ export function makeEnquiry(go, selectScene) {
           },
         }),
       )
+      .then((send) => {
+        // The visitor may have picked a port before the optional fields loaded.
+        syncDestination();
+        return send;
+      })
       .catch(() => {
         connection = null;
       }));
@@ -150,6 +160,8 @@ export function makeEnquiry(go, selectScene) {
       (m) =>
         m.name.toLowerCase() === fields.destination.value.toLowerCase().trim(),
     );
+    suggestedCountry = markets[selected]?.country ?? "";
+    if (fields.country && !countryEdited) fields.country.value = suggestedCountry;
     document.querySelectorAll(".map-labels").forEach((map) =>
       map.querySelectorAll(".market").forEach((el, i) => {
         el.classList.toggle("chosen", i === selected);
@@ -216,12 +228,16 @@ export function makeEnquiry(go, selectScene) {
         : "Open the website to send your enquiry. You can copy it here.";
   form.oninput = (e) => {
     const f = e.target;
+    // Clearing the optional country is also a deliberate choice.
+    if (f === fields.country) countryEdited = true;
     if (f.required && f.type === "text")
       f.setCustomValidity(f.value.trim() ? "" : "Please enter a value.");
     if (f === fields.product || f === fields.message) updateRequirements();
   };
   function formValues() {
     const data = Object.fromEntries(new FormData(form));
+    // A submission can start before the online module mounts its inputs.
+    if (online && !fields.country) data.country = suggestedCountry;
     data.extra = Array.from(
       form.querySelectorAll(".additional > div"),
       (el) => {
