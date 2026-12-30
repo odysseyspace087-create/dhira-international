@@ -29,8 +29,8 @@ async function refine(name,frame,canvas,signal){
     output:picture=>{
       try{
         if(signal.aborted||picture.timestamp!==frame)return
-        canvas.width=picture.displayWidth
-        canvas.height=picture.displayHeight
+        if(canvas.width!==picture.displayWidth)canvas.width=picture.displayWidth
+        if(canvas.height!==picture.displayHeight)canvas.height=picture.displayHeight
         canvas.getContext('2d',{alpha:false}).drawImage(picture,0,0)
         canvas.hidden=false
       }finally{picture.close()}
@@ -63,8 +63,8 @@ export function enhanceStillFrames(video){
     clearTimeout(timer)
     request?.abort()
     request=null
-    canvas.hidden=true
-    cover.hidden=true
+    if(!canvas.hidden)canvas.hidden=true
+    if(!cover.hidden)cover.hidden=true
   }
   function schedule(){
     clear()
@@ -78,10 +78,10 @@ export function enhanceStillFrames(video){
     }
     if(!window.VideoDecoder||!window.EncodedVideoChunk)return
     timer=setTimeout(()=>{
-      if(video.seeking||!video.paused||video.readyState<2||document.hidden)return
+      if(video.seeking||!video.paused||video.readyState<2||document.hidden||video.parentElement.querySelector('.map-still'))return
       const pixels=Math.max(innerWidth,innerHeight)*devicePixelRatio
       const current=Math.min(video.videoWidth,video.videoHeight)
-      const quality=pixels>=2400&&!(navigator.deviceMemory<4)?2160:1080
+      const quality=pixels>=2400&&!(navigator.deviceMemory<=4||navigator.hardwareConcurrency<=4)?2160:1080
       if(current<720||current>=quality||pixels<1400)return
       const box=video.getBoundingClientRect()
       if(box.bottom<=0||box.top>=innerHeight)return
@@ -89,7 +89,16 @@ export function enhanceStillFrames(video){
       const frame=Math.min(719,Math.floor(video.currentTime*30+.001))
       request=new AbortController()
       refine(name,frame,canvas,request.signal).catch(()=>{})
-    },320)
+    },550)
+  }
+  // Release the large backing store when the sticky film leaves the screen.
+  if('IntersectionObserver' in window){
+    new IntersectionObserver(([entry])=>{
+      if(!entry.isIntersecting){
+        clear()
+        if(canvas.width)canvas.width=0
+      }
+    }).observe(video.closest('.stage'))
   }
   for(const event of ['seeking','play','emptied','error'])video.addEventListener(event,clear)
   for(const event of ['loadeddata','seeked','pause'])video.addEventListener(event,schedule)

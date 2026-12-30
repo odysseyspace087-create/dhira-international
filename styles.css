@@ -290,7 +290,14 @@ main::after{content:'';display:block;height:var(--footer-height,0px);pointer-eve
 .price-key strong,.price-key span{display:block}
 .price-key strong{font-size:13px;font-weight:750;letter-spacing:.02em}
 .price-key span{font-size:12px;color:var(--ticker-gold)}
-.price-window{overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent)}
+.price-window{position:relative;overflow:hidden;contain:paint;--fade:24px}
+/* Fade only the two edges. A full-width mask needs an extra compositing
+   surface for every frame of the ticker on mobile GPUs. */
+.price-window:before,.price-window:after{
+  content:'';position:absolute;inset:0 auto 0 0;width:var(--fade);pointer-events:none;z-index:1;
+  background:linear-gradient(90deg,#590d21,transparent)
+}
+.price-window:after{left:auto;right:0;transform:rotate(180deg)}
 .price-belt{width:max-content;min-height:52px;animation:price-roll 55s linear infinite}
 .price-belt ul{margin:0;padding:0;list-style:none;min-width:min(100vw,1390px);justify-content:space-around}
 .price-belt li{white-space:nowrap;gap:10px;line-height:1.5;font-size:14px;padding:0 26px;position:relative}
@@ -306,13 +313,14 @@ main::after{content:'';display:block;height:var(--footer-height,0px);pointer-eve
 .price-manual{color:var(--ticker-gold);font-weight:700}
 .price-missing,.price-error{font-size:13px;color:#f1dccc}
 .price-error{padding:0 26px}
-.price-offline .price-window{mask-image:none}
+.price-offline .price-window:before,.price-offline .price-window:after{display:none}
 .price-offline .price-belt{width:auto;animation:none}
 .price-reader{
   position:absolute;width:1px;height:1px;padding:0;overflow:hidden;
   clip-path:inset(50%);white-space:nowrap;border:0
 }
-@keyframes price-roll{to{transform:translateX(-50%)}}
+@keyframes price-roll{from{transform:translate3d(0,0,0)}to{transform:translate3d(-50%,0,0)}}
+.price-strip:not(.price-away,.price-paused,.price-offline) .price-belt{will-change:transform}
 .price-away .price-belt,.price-paused .price-belt,.price-offline .price-belt{animation-play-state:paused}
 @media (hover:hover){.price-window:hover .price-belt{animation-play-state:paused}}
 .price-tools{gap:9px;padding-left:10px;position:relative}
@@ -353,8 +361,7 @@ main::after{content:'';display:block;height:var(--footer-height,0px);pointer-eve
   .price-key{border:0;padding:0}
   .price-key svg{width:20px;height:20px}
   .price-tools:before{display:none}
-  .price-window{grid-row:2;grid-column:1/-1;border-top:1px solid #edcb8838;margin-top:6px;
-    mask-image:linear-gradient(90deg,transparent,#000 10px,#000 calc(100% - 10px),transparent)}
+  .price-window{grid-row:2;grid-column:1/-1;border-top:1px solid #edcb8838;margin-top:6px;--fade:10px}
   .price-belt li{font-size:13px;gap:7px;padding:0 14px}
   .price-belt b{font-size:14px}
   #price-board{padding-block:18px}

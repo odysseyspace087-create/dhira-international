@@ -98,7 +98,7 @@ function go(hash,{instant=false,record=true,fromHeader=false}={}) {
   if(!still&&span&&scrollY<edge){
     // The pinned stage looks identical anywhere along its travel. Move to
     // its exit without seeking, then scroll only the visible page distance.
-    scrub.tween.pause()
+    stopScrub()
     progress=1
     previousY=edge
     // Allow for fractional scroll offsets on scaled displays.
@@ -156,7 +156,7 @@ function setReturnLayout(hold){
 }
 function beginReturn(){
   pause()
-  scrub.tween.pause()
+  stopScrub()
   prepareReturn()
   fade?.cancel()
   pins.before(mapStill)
@@ -204,8 +204,9 @@ function measure(){
   thresholds=blocks.map(b=>b.getBoundingClientRect().top+y-marker-priceHeight)
   spicesTop=thresholds[0]+marker-barHeight
   overEnd=start+journey.offsetHeight-Math.max(barHeight*1.8,innerHeight*.2)
-  document.documentElement.style.setProperty('--price-height',priceHeight+'px')
-  document.documentElement.style.setProperty('--footer-height',footerHeight+'px')
+  const style=document.documentElement.style
+  if(style.getPropertyValue('--price-height')!==priceHeight+'px')style.setProperty('--price-height',priceHeight+'px')
+  if(style.getPropertyValue('--footer-height')!==footerHeight+'px')style.setProperty('--footer-height',footerHeight+'px')
   if(!still&&!holdingMap&&!mapStill.isConnected&&span!==oldSpan&&!playing){
     progress=progressAt(y)
     jumpTo(progress*duration)
@@ -255,10 +256,10 @@ function onScroll(){
     loadFilm()
   }
   const next=progressAt(y)
-  if(next>.8)prepareReturn()
   if(next===progress)return
+  if(next>.8)prepareReturn()
   progress=next
-  if(!playing)scrub(next*duration,scrub.tween.paused()?playhead.time:undefined)
+  if(!playing)scrubTo(next*duration)
 }
 addEventListener('scroll',onScroll,{passive:true})
 
@@ -314,7 +315,7 @@ function watchFrame(){
     frameCallback=undefined
     if(still||playing)return
     const current=Math.round(frame.mediaTime*fps)===requestedFrame
-    if(!preview?.active&&(current||scrub.tween.isActive()))present(frame.mediaTime)
+    if(!preview?.active&&(current||scrubbing()))present(frame.mediaTime)
     if(video.seeking||!current)watchFrame()
   })
 }
@@ -338,7 +339,7 @@ function seek(settled=false){
   }
   // A slow decoder can land on a nearby keyframe during fast travel. Always
   // resolve to the exact 30 fps target on the final update.
-  if(slowDecoder&&!settled&&Math.abs(frame-requestedFrame)>4&&scrub.tween.isActive()){
+  if(slowDecoder&&!settled&&Math.abs(frame-requestedFrame)>4&&scrubbing()){
     const interval=stopStream&&quality==='-1080'?12:6
     frame=Math.min(duration*fps-interval,Math.round(frame/interval)*interval)
   }
@@ -361,9 +362,31 @@ function seek(settled=false){
     video.currentTime=seconds
   }
 }
-const scrub=gsap.quickTo(playhead,'time',{duration:.12,ease:'power2.out',onUpdate:seek,onComplete:()=>seek(true)})
+// A wheel benefits from interpolation. Phone swipes already arrive with
+// native inertia, so keep only the latest target while the decoder is busy.
+const scrub=desktop&&gsap.quickTo(playhead,'time',{duration:.12,ease:'power2.out',onUpdate:seek,onComplete:()=>seek(true)})
+let settleTimer
+function scrubbing(){return desktop?scrub.tween.isActive():settleTimer!==undefined}
+function stopScrub(){
+  if(desktop)scrub.tween.pause()
+  else {clearTimeout(settleTimer);settleTimer=undefined}
+}
+function settleSwipe(){
+  settleTimer=undefined
+  seek(true)
+}
+function scrubTo(seconds){
+  if(desktop)return scrub(seconds,scrub.tween.paused()?playhead.time:undefined)
+  // Pixel rounding can put consecutive swipe samples just to either side
+  // of a frame boundary. Pick the nearest frame instead of repeating one
+  // and then skipping the next. Explicit chapter jumps retain their stops.
+  playhead.time=Math.min(duration,(Math.round(seconds*fps)+.01)/fps)
+  clearTimeout(settleTimer)
+  settleTimer=setTimeout(settleSwipe,100)
+  seek()
+}
 function jumpTo(seconds){
-  scrub.tween.pause()
+  stopScrub()
   // The still covers the decoder while we prepare the opening. Avoid
   // interrupting a half-downloaded film to fetch the last segment. Use
   // the actual video map as a fallback until the image has loaded.
@@ -478,8 +501,8 @@ function onFrame(){
     present(video.currentTime)
   }
   // A paused jump can finish without another compositor callback.
-  if(!preview?.active&&(appleVideo||!video.requestVideoFrameCallback||requestedFrame===0||!scrub.tween.isActive()))present(video.currentTime)
-  seek(!scrub.tween.isActive())
+  if(!preview?.active&&(appleVideo||!video.requestVideoFrameCallback||requestedFrame===0||!scrubbing()))present(video.currentTime)
+  seek(!scrubbing())
   checkBuffer()
 }
 video.addEventListener('loadedmetadata',()=>{
@@ -524,7 +547,7 @@ function pause(){
   requestAnimationFrame(()=>{
     if(playing||still||holdingMap||document.hidden||landing!==null||scrollY>=start+span)return
     const seconds=duration*progressAt(scrollY)
-    if(Math.abs(seconds-playhead.time)>1/fps)scrub(seconds,playhead.time)
+    if(Math.abs(seconds-playhead.time)>1/fps)scrubTo(seconds)
   })
 }
 function followFilm(_,frame){
@@ -540,7 +563,7 @@ playButton.onclick=()=>{
   if(playing){pause();return}
   if(holdingMap)finishReturn()
   clearPriming()
-  scrub.tween.pause()
+  stopScrub()
   player=uhd?.player()??video
   if(player.currentTime>=duration-.1)player.currentTime=0
   playing=true
@@ -563,7 +586,7 @@ addEventListener('keydown',e=>{if(!playButton.contains(e.target)||!['Enter',' ']
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){
     pause()
-    scrub.tween.pause()
+    stopScrub()
   }else if(!still){
     progress=holdingMap?stops[last]/duration:progressAt(scrollY)
     jumpTo(progress*duration)
@@ -663,7 +686,7 @@ async function loadFilm(nativeOnly=false){
     if(!nativeOnly&&!appleVideo)stopStream=startStream(video,stream,duration,checkBuffer,retryNative,loader,()=>preview?.prime())
     if(stopStream&&warming){
       if(!desktop)preview=preparePreview(video,variant,present,()=>{
-        seek(!scrub.tween.isActive())
+        seek(!scrubbing())
         checkBuffer()
       })
       if(!enhanced()){
@@ -701,7 +724,7 @@ function configure(){
   const variant=wide.matches?'wide':'portrait'
   const previous=still?0:progress
   pause()
-  scrub.tween.pause()
+  stopScrub()
   still=failed||compact.matches||(!optedIn&&(reduced.matches||!!navigator.connection?.saveData))
   document.documentElement.classList.toggle('still',still)
   if(appleVideo&&still&&!compact.matches){

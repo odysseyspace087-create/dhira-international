@@ -43,6 +43,21 @@ try{
   assert.ok(forward>2)
   const reverse=await drag(178,397)
   assert.ok(reverse<forward-1)
+  // Native swipes should dispatch the final target without a tail of
+  // intermediate video seeks after the finger stops.
+  const targets=await page.evaluate(async()=>{
+    const video=document.querySelector('.film video')
+    const rail=document.querySelector('.journey')
+    const span=rail.offsetHeight-rail.querySelector('.stage').offsetHeight
+    const targets=[]
+    const record=()=>targets.push(video.currentTime)
+    video.addEventListener('seeking',record)
+    scrollTo(0,rail.offsetTop+span*6/24)
+    await new Promise(resolve=>setTimeout(resolve,450))
+    video.removeEventListener('seeking',record)
+    return targets
+  })
+  assert(targets.length>0&&targets.every(t=>Math.abs(t-6)<.04),'Unexpected intermediate frames '+targets)
   await page.locator('.play-journey').tap()
   await page.waitForFunction(()=>!document.querySelector('.journey video').paused)
   assert.ok(await drag(710,-390)>reverse)

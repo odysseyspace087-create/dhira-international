@@ -7,18 +7,18 @@ const server=process.env.TEST_URL?null:await serve()
 const url=process.env.TEST_URL||'http://127.0.0.1:'+server.address().port+'/'
 const browser=await chromium.launch({channel:process.env.TEST_CHANNEL||'chrome'})
 try{
-  for(const [width,height,scale,expected] of [[1536,864,1,1080],[390,844,3,2160]]){
+  for(const [width,height,scale,expected,memory] of [[1536,864,1,1080,8],[390,844,3,2160,8],[390,844,3,1080,4]]){
     const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width,height},deviceScaleFactor:scale,serviceWorkers:'block'})
     const ranges=[],errors=[]
     page.on('pageerror',e=>errors.push(e.message))
     page.on('request',r=>{
       if(r.url().includes('/journey-')&&r.url().endsWith('.mp4'))ranges.push(r.headers().range)
     })
-    await page.addInitScript(()=>{
+    await page.addInitScript(memory=>{
       Object.defineProperty(navigator,'connection',{value:{effectiveType:'4g',downlink:9,rtt:40}})
       Object.defineProperty(navigator,'hardwareConcurrency',{value:8})
-      Object.defineProperty(navigator,'deviceMemory',{value:8})
-    })
+      Object.defineProperty(navigator,'deviceMemory',{value:memory})
+    },memory)
     await page.route('**/api/business',r=>r.fulfill({json:[]}))
     await page.goto(url,{waitUntil:'domcontentloaded'})
     await page.waitForSelector('#film-loader',{state:'detached'})
@@ -60,6 +60,9 @@ try{
       return +end-Number(start)+1
     })
     assert(sizes.every(n=>n>0&&n<1000000))
+    await page.locator('.play-journey').click()
+    await page.evaluate(()=>scrollTo(0,document.body.scrollHeight))
+    await page.waitForFunction(()=>document.querySelector('.film canvas.film-detail').width===0)
     assert.deepEqual(errors,[])
     console.log(width,height,'matched stills at',expected,'pixels using ranges of',sizes,'bytes')
     await page.close()
