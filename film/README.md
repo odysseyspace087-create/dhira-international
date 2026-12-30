@@ -21,6 +21,17 @@ Open [the website](../index.html) to see the two background cuts with the captio
 
 The background masters have a keyframe every 15 frames. The website copies use a keyframe every six frames and avoid B-frames to reduce decoding work while scrolling. Both have a front-loaded MP4 index for seeking. The website fills the viewport with the matching background cut and stops on the market map.
 
+## Export Markets on the way back
+
+Scrolling up from Our Spices holds the completed map until the top of the page, then fades to the opening shot. If you render new videos, refresh both map stills from the matching 2160p cuts before running the site build. The 23.45-second stop uses frame 703 at 30 fps.
+
+Run these commands from the project root.
+
+```sh
+ffmpeg -y -ss 23.433333 -i film/output/Dhira-Scroll-Wide-2160.mp4 -frames:v 1 -vcodec libwebp -quality 92 -compression_level 5 film/output/Dhira-Markets-Wide.webp
+ffmpeg -y -ss 23.433333 -i film/output/Dhira-Scroll-Portrait-2160.mp4 -frames:v 1 -vcodec libwebp -quality 92 -compression_level 5 film/output/Dhira-Markets-Portrait.webp
+```
+
 ## Timing
 
 | Seconds | Shot |

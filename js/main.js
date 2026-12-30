@@ -71,6 +71,10 @@ function go(hash,{instant=false,record=true,fromHeader=false}={}) {
   toggleMenu(false)
   if(record&&location.hash!==hash) history.pushState({},'',hash)
   pause()
+  if(holdingMap){
+    if(hash==='#home')return finishReturn()
+    if(hash==='#markets')releaseMap()
+  }
   const edge=start+span
   if(hash==='#home'||(hash==='#markets'&&!still)){
     const scene=hash==='#home'?0:last
@@ -86,7 +90,7 @@ function go(hash,{instant=false,record=true,fromHeader=false}={}) {
   const top=$(hash).getBoundingClientRect().top+scrollY-bar.offsetHeight
   // A direct visit to the catalogue defers the movie. Have its opening
   // image ready for the first upward scroll even on a slow connection.
-  if(hash==='#spices'&&deferFilm&&!video.poster)showPoster()
+  if(hash==='#spices'&&!still)prepareReturn()
   if(!still&&span&&scrollY<edge){
     // The pinned stage looks identical anywhere along its travel. Move to
     // its exit without seeking, then scroll only the visible page distance.
@@ -124,6 +128,59 @@ const links=all('#nav a')
 const blocks=[$('#spices'),$('#about'),$('#quote')]
 let currentLink,start=0,span=0,progress=0,overEnd=0,marketTop=0
 let thresholds=[],previousY=0,spicesTop=0,landing=null
+let holdingMap=false,preparedVariant,fade
+const mapStill=new Image()
+mapStill.alt=''
+mapStill.className='map-still'
+mapStill.fetchPriority='low'
+function prepareReturn(){
+  if(preparedVariant===currentVariant)return
+  preparedVariant=currentVariant
+  mapStill.src=window.embeddedFilm?.[currentVariant+'Map']||media('journey-'+currentVariant+'-map.webp')
+  if(!video.poster)showPoster()
+}
+
+// When changing the pinned distance, keep the visible catalogue at the
+// exact same viewport offset. Only the unseen part above it changes size.
+function setReturnLayout(hold){
+  const gap=scrollY-start-span
+  holdingMap=hold
+  journey.classList.toggle('returning',hold)
+  measure()
+  return gap
+}
+function beginReturn(){
+  pause()
+  scrub.tween.pause()
+  prepareReturn()
+  fade?.cancel()
+  pins.before(mapStill)
+  const gap=setReturnLayout(true)
+  // A large upward fling can already be inside the pinned scene.
+  previousY=start+span+Math.max(-span/2,gap)
+  scrollToY(previousY,true)
+  progress=stops[last]/duration
+  present(stops[last])
+  jumpTo(stops[last])
+  if(deferFilm){deferFilm=false;loadFilm()}
+}
+function releaseMap(){
+  const gap=setReturnLayout(false)
+  mapStill.remove()
+  previousY=gap>0?start+span+gap:target(last)
+  scrollToY(previousY,true)
+  progress=progressAt(previousY)
+}
+function finishReturn(){
+  setReturnLayout(false)
+  // Keep the outgoing map in its own crop while the video changes to the
+  // opening composition underneath. No intermediate video seeks.
+  stage.append(mapStill)
+  selectScene(0,true)
+  if(reduced.matches||!mapStill.naturalWidth){mapStill.remove();return}
+  fade=mapStill.animate([{opacity:1},{opacity:0}],{duration:520,easing:'ease-in-out'})
+  fade.onfinish=()=>{mapStill.remove();fade=undefined}
+}
 function progressAt(y){return span?Math.min(1,Math.max(0,(y-start)/span)):0}
 
 // Read section geometry together on layout changes. No section measurements
@@ -140,7 +197,7 @@ function measure(){
   thresholds=blocks.map(b=>b.getBoundingClientRect().top+y-marker)
   spicesTop=thresholds[0]+marker-barHeight
   overEnd=start+journey.offsetHeight-Math.max(barHeight*1.8,innerHeight*.2)
-  if(!still&&span!==oldSpan&&!playing){
+  if(!still&&!holdingMap&&!mapStill.isConnected&&span!==oldSpan&&!playing){
     progress=progressAt(y)
     jumpTo(progress*duration)
   }
@@ -171,7 +228,17 @@ function onScroll(){
     if(y<=start+span+1)return selectScene(landing,true)
     return navigation(y)
   }
-  if(!still&&returning)return go('#home',restorePosition)
+  if(holdingMap){
+    if(y<=start+.5)return finishReturn()
+    // If the visitor goes back into the catalogue, restore normal page
+    // navigation without shifting the section under their pointer.
+    if(y>=spicesTop-.5)return releaseMap()
+    return navigation(y)
+  }
+  if(!still&&returning){
+    if(y<=start+.5)return go('#home',restorePosition)
+    return beginReturn()
+  }
   navigation(y)
   if(still)return
   if(deferFilm&&y<=start+span+innerHeight*.5){
@@ -179,6 +246,7 @@ function onScroll(){
     loadFilm()
   }
   const next=progressAt(y)
+  if(next>.8)prepareReturn()
   if(next===progress)return
   progress=next
   if(!playing)scrub(next*duration,scrub.tween.paused()?playhead.time:undefined)
@@ -205,6 +273,7 @@ const syncDestination=makeEnquiry(go,selectScene)
 // Drive the captions from the frame that has reached the viewer. The chapter
 // boundaries and the frame for each scene link live beside the copy.
 function present(seconds){
+  if(holdingMap)seconds=stops[last]
   let index=last
   while(index>0 && seconds<starts[index])index--
   if (index!==active){
@@ -441,7 +510,7 @@ function pause(){
   // A wheel movement can reach the compositor before its event pauses Play.
   // Reconcile it even if ScrollTrigger already saw this position during play.
   requestAnimationFrame(()=>{
-    if(playing||still||document.hidden||landing!==null||scrollY>=start+span)return
+    if(playing||still||holdingMap||document.hidden||landing!==null||scrollY>=start+span)return
     const seconds=duration*progressAt(scrollY)
     if(Math.abs(seconds-playhead.time)>1/fps)scrub(seconds,playhead.time)
   })
@@ -457,6 +526,7 @@ function followFilm(_,frame){
 }
 playButton.onclick=()=>{
   if(playing){pause();return}
+  if(holdingMap)finishReturn()
   clearPriming()
   scrub.tween.pause()
   player=uhd?.player()??video
@@ -483,7 +553,7 @@ document.addEventListener('visibilitychange',()=>{
     pause()
     scrub.tween.pause()
   }else if(!still){
-    progress=progressAt(scrollY)
+    progress=holdingMap?stops[last]/duration:progressAt(scrollY)
     jumpTo(progress*duration)
     checkBuffer()
   }
@@ -637,6 +707,7 @@ function configure(){
     if(video.hasAttribute('src'))unloadFilm()
   }
   if(still){
+    if(holdingMap)releaseMap()
     if(loader.active)loader.dismiss()
     prepareStaticMap()
     present(0)
@@ -647,8 +718,9 @@ function configure(){
     // after layout. Rotation and deep links need their coordinates now.
     if(!span&&loader.active&&(!location.hash||location.hash==='#home'))return
     measure()
-    if(previous>0&&previous<1)scrollToY(positionAt(previous*duration),true)
-    progress=progressAt(scrollY)
+    if(holdingMap)prepareReturn()
+    else if(previous>0&&previous<1)scrollToY(positionAt(previous*duration),true)
+    progress=holdingMap?stops[last]/duration:progressAt(scrollY)
     jumpTo(progress*duration)
   }
 }

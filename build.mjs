@@ -31,6 +31,7 @@ const variants=['Wide','Portrait']
 const streams={}
 for(const variant of variants){
   const target='journey-'+variant.toLowerCase()
+  await publish(target+'-map.webp',await readFile('film/output/Dhira-Markets-'+variant+'.webp'))
   if(web)await publish('preview-'+variant.toLowerCase()+'.mp4',await readFile('film/output/Dhira-Preview-'+variant+'.mp4'))
   for(const suffix of web?['','-540','-1080','-2160']:['','-540','-1080']){
     const name=target+suffix
@@ -147,6 +148,7 @@ async function buildOffline() {
   for(const name of variants){
     const variant=name.toLowerCase(),file=media+'/journey-'+variant
     posters[variant]=await data(file+'.webp','image/webp')
+    posters[variant+'Map']=await data(file+'-map.webp','image/webp')
     const mp4=await readFile(file+'-1080.mp4')
     const chunk=384*1024
     for(let offset=0;offset<mp4.length;offset+=chunk){

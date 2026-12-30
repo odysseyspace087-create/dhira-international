@@ -38,14 +38,42 @@ async function check(mobile){
       if(v.currentTime>.05&&v.currentTime<23.9)window.intermediate.push(v.currentTime)
     }
   })
-  async function checkHome(){
+  async function checkHome(fromMap=false){
     await page.waitForFunction(()=>scrollY===0&&document.querySelector('.story.current')?.dataset.start==='0')
     await atFrame(0)
-    await page.waitForTimeout(360)
+    await page.waitForTimeout(600)
+    if(fromMap)assert.deepEqual(await page.evaluate(()=>[
+      !!document.querySelector('.map-still'),window.intermediate.filter(t=>Math.abs(t-23.45)>.06)
+    ]),[false,[]])
     assert.deepEqual(await page.evaluate(()=>[
-      scrollY,window.intermediate,document.querySelector('#nav [aria-current]')?.hash,
+      scrollY,document.querySelector('#nav [aria-current]')?.hash,
       document.querySelector('.film-pins').inert,document.querySelector('.stage').classList.contains('markets')
-    ]),[0,[],'#home',true,false])
+    ]),[0,'#home',true,false])
+    if(!fromMap)assert.deepEqual(await page.evaluate(()=>window.intermediate),[])
+  }
+  async function checkReturn(){
+    await page.waitForFunction(()=>document.querySelector('.journey.returning .film .map-still')?.naturalWidth>0)
+    await atFrame(23.45)
+    for(const part of [.83,.4,.12]){
+      await page.evaluate(ratio=>{
+        const rail=document.querySelector('.journey')
+        scrollTo(0,rail.offsetTop+(rail.offsetHeight-rail.querySelector('.stage').offsetHeight)*ratio)
+      },part)
+      await page.waitForTimeout(180)
+      assert.deepEqual(await page.evaluate(()=>[
+        document.querySelector('.story.current').dataset.start,
+        document.querySelector('#nav [aria-current]')?.hash,
+        document.querySelector('.film-pins').inert,
+        document.querySelector('.film video').paused,
+        Math.abs(document.querySelector('.film video').currentTime-23.45)<.06
+      ]),['19','#markets',false,true,true])
+    }
+    await page.evaluate(()=>scrollTo(0,0))
+    await page.waitForFunction(()=>{
+      const outgoing=document.querySelector('.stage>.map-still')
+      return outgoing&&+getComputedStyle(outgoing).opacity<1&&+getComputedStyle(outgoing).opacity>0
+    })
+    await checkHome(true)
   }
   async function nav(hash){
     if(mobile)await page.locator('.menu').tap()
@@ -76,7 +104,12 @@ async function check(mobile){
     await atFrame(0)
     await checkLink('#spices')
     await page.mouse.wheel(0,-80)
-    await checkHome()
+    await page.waitForSelector('.journey.returning')
+    await page.mouse.wheel(0,80)
+    await atSpices()
+    await page.waitForSelector('.journey.returning',{state:'detached'})
+    await page.mouse.wheel(0,-80)
+    await checkReturn()
     await move(7)
     await atFrame(7)
     await checkLink('#about')
@@ -103,10 +136,15 @@ async function check(mobile){
       const session=await page.context().newCDPSession(page)
       const send=(type,y)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:y?[{x:185,y}]:[]})
       await send('touchStart',280)
-      for(const y of [300,340,380,420])await send('touchMove',y)
+      for(const y of [300,325,350,375,400,420]){
+        await send('touchMove',y)
+        await page.waitForTimeout(24)
+      }
+      // Release at rest so fling inertia cannot interfere with the next scroll.
+      await page.waitForTimeout(150)
       await send('touchEnd')
     }else await page.mouse.wheel(0,-115)
-    await checkHome()
+    await checkReturn()
     // A second pass can still scrub both ways inside the film.
     await move(12)
     await atFrame(12)
@@ -137,7 +175,7 @@ async function check(mobile){
     await atFrame(24)
     await startRecording()
     await page.keyboard.press('Home')
-    await checkHome()
+    await checkHome(true)
     // The spices heading can be visible before the header highlights it.
     await move(24)
     await atFrame(24)
@@ -145,17 +183,17 @@ async function check(mobile){
     await page.waitForFunction(()=>document.querySelector('#spices h2').getBoundingClientRect().top<innerHeight)
     await startRecording()
     await page.mouse.wheel(0,-65)
-    await checkHome()
+    await checkReturn()
     if(server){
       await page.goto(url+'?direct#spices')
       await atSpices()
       assert(await page.evaluate(()=>!!document.querySelector('.film video').poster))
       await startRecording()
       await page.mouse.wheel(0,-80)
-      await checkHome()
+      await checkReturn()
     }
     assert.deepEqual(errors,[])
-    console.log(mobile?'Touch':'Desktop','returned directly from spices and footer, replay, reverse and map passed')
+    console.log(mobile?'Touch':'Desktop','map hold, opening fade, footer shortcut, replay and reverse passed')
   }finally{await page.close()}
 }
 try{
