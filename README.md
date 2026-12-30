@@ -1,5 +1,7 @@
 # Dhira International Pvt. Ltd.
 
+The **Our Spices** ticker shows sample spot prices. See the [price feed and admin integration guide](SPICE-PRICES.md) for the comparison rules, sample data, API response, and steps to enable licensed data later.
+
 ## Preview
 
 Open **index.html** alongside its assets for the lightest preview. It loads only the matching film. To share one offline file, run `npm ci` and `npm run build` to generate **Dhira-International.html**. It includes the entire site and both films.

@@ -154,6 +154,33 @@
       </div>
     </section>
     <section id="spices" class="range block">
+      <aside class="price-strip" aria-label="Spice prices" hidden>
+        <div class="wrap price-bar">
+          <div class="price-key">
+            <svg viewBox="0 0 26 26" class="i" aria-hidden="true"><path d="M2 18 9 11 14 16 24 5M17 5H24V12M3 23H23"/></svg>
+            <div><strong></strong><span></span></div>
+          </div>
+          <div class="price-window"><div class="price-belt"></div></div>
+          <div class="price-tools">
+            <button type="button" class="price-motion">
+              <svg class="i" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.5 8v8m5-8v8"/><path d="m10 8 6 4-6 4Z"/></svg>
+            </button>
+            <button type="button" class="price-expand" aria-controls="price-board" aria-expanded="false">
+              All prices <svg class="i" aria-hidden="true" viewBox="0 0 16 16"><path d="m3 6 5 5 5-5"/></svg>
+            </button>
+          </div>
+        </div>
+        <div id="price-board" hidden>
+          <div class="wrap">
+            <div class="price-info"><strong></strong><p></p></div>
+            <table>
+              <caption class="price-reader"></caption>
+              <thead><tr><th scope="col">Spice</th><th scope="col">Price</th><th scope="col">Prior close</th><th scope="col">Change</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </aside>
       <div class="wrap">
         <div class="range-heading">
           <div><div class="kicker">Our spices</div><h2>Our spice <em>selection.</em></h2></div>

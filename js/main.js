@@ -7,6 +7,7 @@ import { preloadUHD } from './uhd'
 import { startStream } from './stream'
 import { enhanceStillFrames } from './film-detail'
 import { preparePreview } from './preview'
+import { initPriceTicker } from './price-ticker'
 
 // CSS already pins the stage. Only GSAP's numeric playhead tween is needed.
 gsap.config({autoSleep:20})
@@ -735,6 +736,7 @@ configure()
 if(typeof __MEDIA_JSON__==='string'&&'serviceWorker'in navigator&&window.isSecureContext){
   navigator.serviceWorker.register('/navigation-worker.js').catch(()=>{})
 }
+initPriceTicker($('.price-strip'))
 const layout=new ResizeObserver(measure)
 for(const el of [journey,stage,bar,standalone,...blocks])layout.observe(el)
 addEventListener('load',()=>{
