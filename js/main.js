@@ -275,7 +275,6 @@ function selectScene(n,instant=false){
   jumpTo(progress*duration)
   navigation(previousY)
 }
-all('.advance').forEach(button=>button.onclick=()=>selectScene(active+1))
 $('.scroll-cue').onclick=()=>active<last?selectScene(active+1):go('#spices')
 initMapPins(pins)
 const syncDestination=makeEnquiry(go,selectScene)
@@ -729,7 +728,7 @@ function configure(){
   document.documentElement.classList.toggle('still',still)
   if(appleVideo&&still&&!compact.matches){
     enableFilm.textContent=failed?'Retry animation':'Enable animation'
-    stories[0].querySelector('.actions').append(enableFilm)
+    stories[0].append(enableFilm)
   }else enableFilm.remove()
   if(still||currentVariant!==variant){
     warming=false

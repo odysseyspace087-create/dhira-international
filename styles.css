@@ -221,11 +221,10 @@ p{color:var(--muted);font-size:clamp(16px,1.17vw,19px);line-height:1.8}
 .stage :is(h1,h2){font-size:min(13vw,6.6svh,86px);color:var(--paper);line-height:.97}
 .stage em{color:var(--accent)}
 .stage .story p{color:#fffaf5;font-size:clamp(14px,1.92svh,19px);line-height:1.58;max-width:29em;margin:clamp(15px,2svh,25px) auto clamp(20px,2.9svh,32px);text-wrap:pretty}
-.stage .actions{justify-content:center}
+.stage .story p:last-child{margin-bottom:0}
 
 .stage .text-link{color:var(--paper);border-color:var(--accent)}
-.stage .outline{border-color:#ffffffab;background:#15070a38;color:var(--paper)}
-.stage .btn.primary,.stage .outline:hover{background:var(--paper);color:var(--wine);border-color:var(--paper)}
+.stage .btn.primary{background:var(--paper);color:var(--wine);border-color:var(--paper)}
 .stage .btn.primary:hover{background:var(--accent);border-color:var(--accent)}
 .stage :focus-visible,.over-film :focus-visible{outline-color:#ffdfa1}
 .film-pins{position:absolute;z-index:2}
@@ -250,7 +249,6 @@ p{color:var(--muted);font-size:clamp(16px,1.17vw,19px);line-height:1.8}
   .stage .kicker:before{display:inline-block}
   .stage :is(h1,h2){font-size:min(6.25vw,10.8svh,108px);line-height:1.01}
   .stage .story p{font-size:clamp(16px,1.22vw,21px);margin:clamp(18px,3.1svh,34px) 0 clamp(24px,4svh,46px);max-width:min(38vw,27em);line-height:1.7}
-  .stage .actions{justify-content:flex-start}
   .markets{--shade:linear-gradient(0deg,#020d17e6,#041626b8 26%,transparent 49%)}
   .film-pins .market{left:var(--x-wide);top:var(--y-wide)}
   .markets .film{left:50%;top:29%;transform:translate(-50%,-29%)}
@@ -453,7 +451,6 @@ dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:19px;background:v
 html.still .journey{height:auto}
 .still .stage{position:relative;height:max(440px,var(--height))}
 .still .stories{padding-bottom:5svh}
-.still .story .actions{flex-wrap:wrap}
 .still .stage-bottom{display:none}
 .still .still-markets{display:grid;grid-template-columns:1fr 1.2fr;align-items:center;border-bottom:1px solid #e7dfd3}
 .still-markets .art{position:relative;width:100%;transform:none}

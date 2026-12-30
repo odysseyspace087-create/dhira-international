@@ -103,7 +103,8 @@ try{
     sections.map(s=>s.matches('.journey')?'#home':'#'+s.id)),navigation.map(([,hash])=>hash))
   assert.equal(await page.locator('.mast-inner > .menu + #nav').count(),1)
   assert.equal(await page.locator('.mast .btn,.journey .story[data-start="0"] [href="#quote"],.steps,.destinations button').count(),0)
-  for(const [width,height] of [[360,740],[390,844],[430,932],[768,1024],[999,800],[1000,800],[1024,768],[1366,768],[1440,900]]){
+  assert.equal(await page.locator('.stories .story:nth-child(-n+6) :is(a,button)').count(),0)
+  for(const [width,height] of [[360,740],[390,844],[430,932],[768,1024],[836,732],[999,800],[1000,800],[1024,768],[1366,768],[1440,900]]){
     await page.setViewportSize({width,height})
     await page.waitForTimeout(350)
     await checkFilm(page)
@@ -116,7 +117,7 @@ try{
       const last=bounds(mobile?'.menu':'#nav a:last-child')
       if(first.left<bounds('.brand').right)issues.push('overlapping header')
       if(Math.abs(last.right-bounds('.mast-inner').right)>2)issues.push('navigation not right aligned')
-      if(bounds('.story .actions').bottom>bounds('.stage-bottom').top)issues.push('story controls')
+      if(bounds('.story.current p').bottom>bounds('.stage-bottom').top)issues.push('story overlaps journey controls')
       if(bounds('h1').right>innerWidth)issues.push('heading')
       return issues
     })
@@ -163,9 +164,7 @@ try{
   await settle()
   await checkChapter(page,0)
   for(let index=1;index<starts.length;index++){
-    const control=index===1?'.scroll-cue':index===starts.length-1?
-      chapterSelector+' [href="#markets"]':chapterSelector+' .advance'
-    await click(control)
+    await click('.scroll-cue')
     await page.waitForFunction(start=>{
       const rail=document.querySelector('.journey')
       const video=rail.querySelector('video'), chapter=rail.querySelector('.story.current')
