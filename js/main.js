@@ -133,6 +133,7 @@ const mapStill=new Image()
 mapStill.alt=''
 mapStill.className='map-still'
 mapStill.fetchPriority='low'
+mapStill.onload=()=>{if(holdingMap)jumpTo(0)}
 function prepareReturn(){
   if(preparedVariant===currentVariant)return
   preparedVariant=currentVariant
@@ -355,7 +356,10 @@ function seek(settled=false){
 const scrub=gsap.quickTo(playhead,'time',{duration:.12,ease:'power2.out',onUpdate:seek,onComplete:()=>seek(true)})
 function jumpTo(seconds){
   scrub.tween.pause()
-  playhead.time=seconds
+  // The still covers the decoder while we prepare the opening. Avoid
+  // interrupting a half-downloaded film to fetch the last segment. Use
+  // the actual video map as a fallback until the image has loaded.
+  playhead.time=holdingMap&&mapStill.complete&&mapStill.naturalWidth?0:seconds
   seek(true)
 }
 let bufferTarget,stopStream

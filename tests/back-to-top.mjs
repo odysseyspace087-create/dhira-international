@@ -53,7 +53,8 @@ async function check(mobile){
   }
   async function checkReturn(){
     await page.waitForFunction(()=>document.querySelector('.journey.returning .film .map-still')?.naturalWidth>0)
-    await atFrame(23.45)
+    // The map stays in front even when the decoder is ready at frame zero.
+    await atFrame(0)
     for(const part of [.83,.4,.12]){
       await page.evaluate(ratio=>{
         const rail=document.querySelector('.journey')
@@ -65,8 +66,9 @@ async function check(mobile){
         document.querySelector('#nav [aria-current]')?.hash,
         document.querySelector('.film-pins').inert,
         document.querySelector('.film video').paused,
-        Math.abs(document.querySelector('.film video').currentTime-23.45)<.06
-      ]),['19','#markets',false,true,true])
+        document.querySelector('.film video').currentTime<.06,
+        getComputedStyle(document.querySelector('.film>.map-still')).opacity
+      ]),['19','#markets',false,true,true,'1'])
     }
     await page.evaluate(()=>scrollTo(0,0))
     await page.waitForFunction(()=>{
