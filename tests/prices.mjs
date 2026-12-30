@@ -37,6 +37,13 @@ try {
   const board=strip.locator('#price-board')
   const x=()=>belt.evaluate(node=>node.getBoundingClientRect().x)
   const stable=async()=>{
+    // A CSS pause takes effect on the next animation frame. Wait for that
+    // frame before measuring so the last moving frame is not the baseline.
+    await belt.evaluate(async node=>{
+      await Promise.all(node.getAnimations().map(animation=>animation.ready))
+      await new Promise(requestAnimationFrame)
+    })
+    assert(await belt.evaluate(node=>node.getAnimations().every(a=>a.playState==='paused')))
     const position=await x()
     await page.waitForTimeout(260)
     assert.equal(await x(),position)
