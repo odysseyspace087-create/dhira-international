@@ -7,7 +7,7 @@ import { loadPrices, priceSnapshot } from '../js/price-data.js'
 const now=Date.now(), at=seconds=>new Date(now+seconds*1000).toISOString()
 const sample=priceSnapshot(await loadPrices())
 assert(sample.demo)
-assert.deepEqual(sample.rows.map(row=>row.id),products.map(p=>p.id))
+assert.deepEqual(sample.rows.map(row=>row.id),['chilli','turmeric','cumin','pepper','coriander','cardamom'])
 assert.deepEqual(sample.rows.map(row=>Math.sign(row.change)),[1,-1,0,1,-1,1])
 
 const quote={id:'chilli',market:'Example mandi',pricePaise:10050,previousPaise:9900}
@@ -58,8 +58,8 @@ try {
   assert.match(await strip.innerText(),/Sample spot prices/)
   assert.equal(await strip.getByRole('listitem').count(),6)
   assert.equal(await strip.locator('ul[aria-hidden=true]').count(),1)
-  assert.equal(await page.locator('.products article').count(),6)
-  for (const [index,product] of products.entries()) {
+  assert.equal(await page.locator('.products article').count(),products.length)
+  for (const [index,product] of sample.rows.entries()) {
     const item=strip.getByRole('listitem').nth(index)
     assert((await item.textContent()).includes(product.name))
     assert.match(await item.textContent(),/₹[\d,]+\/kg/)

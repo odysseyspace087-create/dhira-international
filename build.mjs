@@ -1,4 +1,5 @@
 import { build, transform } from 'esbuild'
+import { products as catalogue } from './js/content.js'
 import sharp from 'sharp'
 import { createHash } from 'node:crypto'
 import { basename, extname } from 'node:path'
@@ -21,12 +22,19 @@ async function publish(name,data){
   }
   await writeFile(out+'/'+file,data)
 }
-const products = ['chilli', 'turmeric', 'cumin', 'pepper', 'coriander', 'cardamom']
-await Promise.all(products.map(async(id, i) =>
+const products = catalogue.map(p => p.id)
+// The first six photographs share the original contact sheet. Additional
+// product images are already individual WebP files for the local catalogue.
+const originalSheet = ['chilli', 'turmeric', 'cumin', 'pepper', 'coriander', 'cardamom']
+await Promise.all(originalSheet.map(async(id, i) =>
   publish(id+'.webp',await sharp('assets/catalogue.png')
     .extract({ left: i % 3 * 512 + 6, top: Math.floor(i / 3) * 512 + 6, width: 500, height: 500 })
     .webp({quality: 88}).toBuffer())
 ))
+if(web)await Promise.all(products.filter(id=>!originalSheet.includes(id)).map(async id=>{
+  const file=id+'.webp'
+  await publish(file,await readFile(media+'/'+file))
+}))
 const variants=['Wide','Portrait']
 const streams={}
 for(const variant of variants){

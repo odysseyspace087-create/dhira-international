@@ -21,7 +21,7 @@
   "scripts": {
     "build": "node build.mjs",
     "start": "node server.mjs",
-    "test": "node tests/inbox.mjs && node tests/smoke.mjs"
+    "test": "node tests/inbox.mjs && node tests/catalogue.mjs && node tests/smoke.mjs"
   },
   "type": "module"
 }

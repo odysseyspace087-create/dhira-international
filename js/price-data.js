@@ -27,7 +27,9 @@ export function priceSnapshot(data, now = Date.now()) {
   const validUntil = timestamp(data.validUntil)
   if (!demo && !(asOf <= now && now < validUntil)) return null
 
-  const rows = products.map(({id,name}) => {
+  // The sample covers six spices. Only extend coverage when the feed supplies a quote.
+  const covered = new Set([...sample.quotes, ...data.quotes].map(q => q?.id))
+  const rows = products.filter(p => covered.has(p.id)).map(({id,name}) => {
     const q = data.quotes.find(item => item?.id === id)
     if (!q || (!demo && !label(q.market)) ||
         (data.basis === 'futures' && !label(q.contract))) return {id,name}

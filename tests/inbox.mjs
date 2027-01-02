@@ -20,7 +20,15 @@ async function call(handler,expected,opts={}){
 }
 const handler=business(store,env)
 const catalogue=await call(entry,200,{method:'GET'})
-assert(catalogue.length===6&&catalogue.every(p=>p.kind==='products'))
+assert(catalogue.length===40&&catalogue.every(p=>p.kind==='products'&&p.data.localName))
+assert.equal(new Set(catalogue.map(p=>p.data.name)).size,40)
+for (const {data:{name}} of catalogue) {
+  const accept=business(async(pathname,body)=>{
+    assert.equal(JSON.parse(body).data.product,name)
+    return {pathname}
+  },env)
+  await call(accept,201,{body:{op:'submit',data:{...data,product:name}}})
+}
 const receipt=await call(handler,201)
 assert.deepEqual(Object.keys(receipt),['ref'])
 assert.match(receipt.ref,/^DHI-ENQ-\d{8}-[A-F0-9]{16}$/)

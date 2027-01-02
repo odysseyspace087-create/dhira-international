@@ -182,7 +182,20 @@
             <button type="button" aria-pressed="false" data-filter="ground">Ground</button>
           </div>
         </div>
-        <div class="products"></div>
+        <div class="spice-tools" hidden>
+          <label class="spice-field">
+            <svg class="i" aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+            <input type="search" class="spice-search" placeholder="Search English or local names" aria-label="Search spices by English or local name, grade or origin" aria-controls="spice-grid">
+          </label>
+          <div class="spice-pages" role="group" aria-label="Spice catalogue pages">
+            <span role="status" aria-atomic="true"></span>
+            <button type="button" aria-label="Previous spices" aria-controls="spice-grid"><svg class="i" aria-hidden="true"><use href="#arrow"/></svg></button>
+            <button type="button" aria-label="Next spices" aria-controls="spice-grid"><svg class="i" aria-hidden="true"><use href="#arrow"/></svg></button>
+          </div>
+        </div>
+        <div class="products" id="spice-grid"></div>
+        <div class="spice-pagination" role="group" aria-label="Choose a catalogue page" hidden></div>
+        <p class="spice-empty" hidden></p>
       </div>
     </section>
     <section class="about block" id="about">
@@ -212,6 +225,7 @@
           <label>Destination<input name="destination" list="ports" placeholder="City or country" maxlength="100" required></label>
           <datalist id="ports"></datalist>
           <label>Spice<select name="product" required><option value="">Choose a spice</option></select></label>
+          <datalist id="spice-options"></datalist>
           <div class="quantity">
             <label>Quantity<input type="number" min="0.01" step="any" name="quantity" placeholder="Amount" required></label>
             <label>Unit<select name="unit"><option>kg</option><option>tonnes</option><option>lb</option><option>g</option></select></label>

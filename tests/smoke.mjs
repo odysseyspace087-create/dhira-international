@@ -201,7 +201,7 @@ try{
   await click('#nav a[href="#spices"]')
   await settle()
   await click('[data-filter=ground]')
-  assert.equal(await page.locator('.products article:visible').count(),1)
+  assert.equal(await page.locator('.products article:visible').count(),products.filter(p=>p.type==='ground').length)
   await click('[data-filter=all]')
   assert.equal(await page.locator('.products article:visible').count(),6)
   await snap(page,'products')

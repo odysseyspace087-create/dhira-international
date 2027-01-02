@@ -46,7 +46,7 @@ Each chapter in `index.html` has a `data-start` in seconds for its text and a `d
 
 ## Before launch
 
-- Confirm the six sample products, their forms, brand presentation and imagery with Dhira. The spice and harvest visuals are illustrative AI-generated assets. The custom 3D carton, crane, ship, containers and illustrative connections on the world map illustrate an export journey. Confirm the client's actual packing and transport arrangements before using the animation as a factual description of operations. No vessel ownership, ports or shipping lanes have been verified.
+- The catalogue contains the 40 English and local name pairs from Dhira’s product list. The names are supplied by Dhira. The descriptions, whole or ground filters and illustrative images should be checked against the products supplied. The spice and harvest visuals are illustrative AI-generated assets. The custom 3D carton, crane, ship, containers and illustrative connections on the world map illustrate an export journey. Confirm the client's actual packing and transport arrangements before using the animation as a factual description of operations. No vessel ownership, ports or shipping lanes have been verified.
 - Edit `js/content.js` to update products, map destinations or optional public contact links.
 
 ## Enquiry inbox

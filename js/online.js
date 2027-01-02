@@ -77,7 +77,7 @@ export function connect({
     if (extras.children.length >= 19) return;
     const line = document.createElement("div");
     line.innerHTML =
-      "<label>Additional spice<input required maxlength=180></label><label>Quantity<input type=number min=0.01 step=any required></label><label>Unit<select><option>kg</option><option>tonnes</option><option>lb</option><option>g</option></select></label><button class=text-link type=button>Remove</button>";
+      "<label>Additional spice<input list=spice-options required maxlength=180></label><label>Quantity<input type=number min=0.01 step=any required></label><label>Unit<select><option>kg</option><option>tonnes</option><option>lb</option><option>g</option></select></label><button class=text-link type=button>Remove</button>";
     line.querySelector("button").onclick = () => line.remove();
     extras.append(line);
     line.querySelector("input").focus();

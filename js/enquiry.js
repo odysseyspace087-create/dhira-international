@@ -1,6 +1,6 @@
 import { products, markets, contact } from "./content";
 import { media } from "./media";
-import { describeProduct, renderPublished } from "./catalogue";
+import { catalogueControls, describeProduct, renderPublished } from "./catalogue";
 
 export function makeEnquiry(go, selectScene) {
   const form = document.querySelector("#enquiry");
@@ -10,12 +10,14 @@ export function makeEnquiry(go, selectScene) {
   const copy = preview.querySelector(".copy");
   const submit = form.querySelector("button[type=submit]");
   const grid = document.querySelector(".products");
+  const suggestions = document.querySelector("#spice-options");
   const diagonal =
     '<svg class="i diagonal" aria-hidden="true"><use href="#arrow"/></svg>';
 
   function render(list) {
     const selection = fields.product.value;
     grid.replaceChildren();
+    suggestions.replaceChildren();
     fields.product.length = 1;
     for (const p of list) {
       const item = document.createElement("article");
@@ -65,38 +67,17 @@ export function makeEnquiry(go, selectScene) {
         item.append(next);
       }
       grid.append(item);
-      fields.product.add(new Option(p.name, p.name));
+    }
+    // Keep quote values in English for the inbox, even when a buyer uses a local name.
+    for (const p of [...list].sort((a, b) => a.name.localeCompare(b.name, "en"))) {
+      const alias = p.localName && p.localName !== p.name ? p.localName : "";
+      fields.product.add(new Option(alias ? p.name + " (" + alias + ")" : p.name, p.name));
+      suggestions.append(new Option(alias || p.name, p.name));
     }
     fields.product.add(new Option("Other — specify below", "Other"));
     fields.product.value = selection;
   }
-  const search = document.createElement("input");
-  search.type = "search";
-  search.placeholder = "Search spices, grades or origins";
-  search.setAttribute("aria-label", "Search spices, grades or origins");
-  search.className = "spice-search";
-  grid.before(search);
-  const empty = document.createElement("p");
-  empty.className = "spice-empty";
-  empty.setAttribute("role", "status");
-  grid.after(empty);
-  const filterItems = () => {
-    const filter =
-      document.querySelector("[data-filter][aria-pressed=true]")?.dataset
-        .filter || "all";
-    for (const item of grid.children)
-      item.hidden =
-        (filter !== "all" &&
-          item.dataset.type !== filter &&
-          filter !== "category:" + item.dataset.category) ||
-        !item.dataset.search.includes(search.value.trim().toLowerCase());
-    empty.hidden = !!grid.querySelector("article:not([hidden])");
-    if (!empty.hidden)
-      empty.textContent = grid.children.length
-        ? "No spices match these filters. Try another name or category."
-        : "Contact us for the current spice selection.";
-  };
-  search.oninput = filterItems;
+  const bindFilters = catalogueControls(grid);
   if (window.dhiraSnapshot)
     renderPublished(window.dhiraSnapshot, render, bindFilters, fields, grid);
   else render(products);
@@ -143,18 +124,6 @@ export function makeEnquiry(go, selectScene) {
     else window.addEventListener("load", connect, { once: true });
   }
   bindFilters();
-  function bindFilters() {
-    search.hidden = grid.children.length <= 6 && !search.value;
-    for (const button of document.querySelectorAll("[data-filter]")) {
-      button.onclick = () => {
-        document
-          .querySelectorAll("[data-filter]")
-          .forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
-        filterItems();
-      };
-    }
-    filterItems();
-  }
   function syncDestination() {
     const selected = markets.findIndex(
       (m) =>
