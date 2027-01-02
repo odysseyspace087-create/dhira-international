@@ -2,7 +2,7 @@
 
 ## Current release
 
-Open **Our Spices → All prices**. Six fictional spot prices use INR per kg. The signed change is the displayed price minus the sample close of the previous trading session. The figures are for layout review only. The sample has no update clock and makes no market data requests. The ticker does not set quotation prices.
+Open **Our Spices → All prices**. All 40 spices have illustrative spot prices in INR per kg. The signed change is the displayed price minus the sample close of the previous trading session. The figures are for layout review only. The sample has no update clock and makes no market data requests. The ticker does not set quotation prices.
 
 Edit the integer paise amounts in `js/price-data.js` to change the sample. The product IDs and names come from `js/content.js`. The input format, validation and calculations are separate from `js/price-ticker.js`, which renders the strip and the table. Keep the offline file in sample mode.
 
@@ -41,7 +41,7 @@ This fixture is fictional. Use ISO 8601 timestamps with a timezone. The example 
 }
 ```
 
-The six sample IDs are `chilli`, `turmeric`, `cumin`, `pepper`, `coriander` and `cardamom`. In feed mode these six appear as unavailable if their quotes are missing. Other catalogue items appear only when included in the feed. Use `basis: "futures"` only with a `contract` string identifying the specific expiry on each row. Use the previous settlement of the same contract. Use `pricePaise: null` for unavailable instruments. Omit `override` for a normal feed price. An override changes the displayed price and its difference from the prior official close. It never rewrites that close.
+The ticker and table follow the order of the catalogue in `js/content.js`. In feed mode a missing quote displays as unavailable. The feed never uses the sample amounts. Use `basis: "futures"` only with a `contract` string identifying the specific expiry on each row. Use the previous settlement of the same contract. Use `pricePaise: null` for unavailable instruments. Omit `override` for a normal feed price. An override changes the displayed price and its difference from the prior official close. It never rewrites that close.
 
 ## Private admin integration for the backend phase
 

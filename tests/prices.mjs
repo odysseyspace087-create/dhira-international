@@ -5,13 +5,23 @@ import { products } from '../js/content.js'
 import { loadPrices, priceSnapshot } from '../js/price-data.js'
 
 const now=Date.now(), at=seconds=>new Date(now+seconds*1000).toISOString()
-const sample=priceSnapshot(await loadPrices())
+const data=await loadPrices()
+const sample=priceSnapshot(data)
 assert(sample.demo)
-assert.deepEqual(sample.rows.map(row=>row.id),['chilli','turmeric','cumin','pepper','coriander','cardamom'])
-assert.deepEqual(sample.rows.map(row=>Math.sign(row.change)),[1,-1,0,1,-1,1])
+assert.equal(products.length,40)
+assert.equal(data.quotes.length,products.length)
+assert.deepEqual(sample.rows.map(row=>row.id),products.map(product=>product.id))
+assert.deepEqual(new Set(sample.rows.map(row=>Math.sign(row.change))),new Set([-1,0,1]))
+for(const row of sample.rows){
+  assert(row.current>0&&row.previous>0,row.name)
+  assert.equal(row.change,row.current-row.previous,row.name)
+}
 
 const quote={id:'chilli',market:'Example mandi',pricePaise:10050,previousPaise:9900}
 const feed={source:'Test provider',basis:'spot',unit:'kg',asOf:at(-60),validUntil:at(600),quotes:[quote]}
+const partial=priceSnapshot(feed)
+assert.equal(partial.rows.length,products.length)
+assert(partial.rows.slice(1).every(row=>row.current==null&&row.previous==null))
 const override={pricePaise:9800,updatedAt:at(-15),expiresAt:at(120)}
 const mapped=(row,clock=now)=>priceSnapshot({...feed,quotes:[row]},clock).rows[0]
 assert.equal(mapped(quote).change,150)
@@ -56,7 +66,7 @@ try {
   await strip.waitFor()
   await page.waitForFunction(()=>Math.abs(document.querySelector('.price-strip').getBoundingClientRect().top-document.querySelector('.mast').offsetHeight)<2)
   assert.match(await strip.innerText(),/Sample spot prices/)
-  assert.equal(await strip.getByRole('listitem').count(),6)
+  assert.equal(await strip.getByRole('listitem').count(),products.length)
   assert.equal(await strip.locator('ul[aria-hidden=true]').count(),1)
   assert.equal(await page.locator('.products article').count(),products.length)
   for (const [index,product] of sample.rows.entries()) {
@@ -74,7 +84,12 @@ try {
   assert(await expand.evaluate(el=>document.activeElement===el))
   await page.keyboard.press('Enter')
   assert.equal(await expand.getAttribute('aria-expanded'),'true')
-  assert.equal(await board.locator('tbody tr').count(),6)
+  assert.deepEqual(await board.locator('tbody th').allTextContents(),products.map(p=>p.name))
+  const price=n=>'₹'+(n/100).toLocaleString('en-IN')
+  assert.deepEqual(await board.locator('tbody tr').evaluateAll(rows=>rows.map(row=>
+    [...row.cells].slice(1).map(cell=>cell.textContent))),
+    sample.rows.map(row=>[price(row.current),price(row.previous),
+      (row.change>0?'▲ +Up by ':row.change<0?'▼ −Down by ':'— Unchanged, ')+price(Math.abs(row.change))]))
   assert.match(await board.innerText(),/previous trading session/)
   assert.match(await board.locator('tbody tr').first().innerText(),/₹186.*₹182.*₹4/s)
   for(const width of [1366,1024,768,741,740,390,360,320]){
@@ -82,6 +97,16 @@ try {
     assert(await strip.evaluate(el=>el.scrollWidth<=innerWidth&&
       el.querySelector('.price-window').clientWidth>180&&document.documentElement.scrollWidth<=innerWidth),
       'Layout at '+width)
+    assert(await board.evaluate(el=>{
+      el.scrollTop=el.scrollHeight
+      const header=el.querySelector('thead th').getBoundingClientRect()
+      const last=el.querySelector('tbody tr:last-child').getBoundingClientRect()
+      const box=el.getBoundingClientRect()
+      return el.scrollWidth<=el.clientWidth && Math.abs(header.top-box.top)<2 &&
+        last.top>header.bottom && last.bottom<=box.bottom
+    }),'All prices readable at '+width)
+    const seconds=await belt.evaluate(el=>parseFloat(getComputedStyle(el).animationDuration))
+    assert(Math.abs(seconds/products.length-55/6)<.01,'Reading time per price')
   }
   await page.keyboard.press('Escape')
   assert(!await board.isVisible())

@@ -139,6 +139,7 @@ export function initPriceTicker(root) {
     for (const row of rows) renderRow(row,unit,list,body)
     const repeat = list.cloneNode(true)
     repeat.setAttribute('aria-hidden','true')
+    belt.style.setProperty('--price-count', String(rows.length))
     belt.replaceChildren(list,repeat)
   }
 
